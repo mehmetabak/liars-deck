@@ -1137,54 +1137,49 @@ class AppController {
       this.showStagingToast(`ODAYA KATILDINIZ! (Koltuk #${this.localSeatIndex + 1})`);
     } else if (statusObj.status === 'GAME_STARTED') {
       this.closeStagingModal();
-      // Safety: ensure localSeatIndex is correct from network before reading hands
+
       if (!this.network.isHost) {
+        // Sadece misafir/client, host'tan gelen (gizlenmiş) state'e göre senkron olur.
         this.localSeatIndex = this.network.mySeatIndex ?? this.localSeatIndex;
+
+        if (statusObj.state) {
+          const state = statusObj.state;
+          this.engine.players = state.players.map(p => {
+            let hand;
+            if (p.seat === this.localSeatIndex) {
+              hand = (p.hand && p.hand.length > 0)
+                ? p.hand
+                : (this.engine.players[p.seat]?.hand || []);
+            } else {
+              hand = Array.from({ length: p.cardCount || 0 }, (_, i) => ({
+                rank: '?', suit: '?', id: `hidden_${p.seat}_${i}`,
+              }));
+            }
+            return {
+              id: p.id, name: p.name, isBot: p.isBot,
+              seat: p.seat, hand,
+              lives: p.lives ?? (statusObj.startingLives || 2),
+              isDead: p.isDead || false,
+            };
+          });
+          this.engine.currentTurnIndex = state.currentTurnIndex;
+          this.engine.tableTarget = state.tableTarget;
+          this.engine.shotsFired = state.shotsFired || 0;
+          this.engine.phase = state.phase || 'PLAYING';
+          this.engine.startingLives = state.startingLives || statusObj.startingLives || 2;
+          this.engine.lastPlayedAction = state.lastAction || null;
+        } else if (statusObj.playerList) {
+          this.engine.players = statusObj.playerList.map(p => ({
+            ...p, hand: [], lives: statusObj.startingLives || 2, isDead: false,
+          }));
+        }
       }
-      // Client: sync engine from host's serialized state (includes hand cards for this seat)
-      if (statusObj.state) {
-        const state = statusObj.state;
-        this.engine.players = state.players.map(p => {
-          // For local player: use real cards from host (initial deal).
-          // Host sends hand:[] for opponents, real cards only for the recipient seat.
-          let hand;
-          if (p.seat === this.localSeatIndex) {
-            // Accept real cards from host, or keep existing hand as fallback
-            hand = (p.hand && p.hand.length > 0)
-              ? p.hand
-              : (this.engine.players[p.seat]?.hand || []);
-          } else {
-            hand = new Array(p.cardCount || 0).fill({ rank: '?', suit: '?', id: `hidden_${p.seat}` });
-          }
-          return {
-            id: p.id,
-            name: p.name,
-            isBot: p.isBot,
-            seat: p.seat,
-            hand,
-            lives: p.lives ?? (statusObj.startingLives || 2),
-            isDead: p.isDead || false,
-          };
-        });
-        this.engine.currentTurnIndex = state.currentTurnIndex;
-        this.engine.tableTarget = state.tableTarget;
-        this.engine.shotsFired = state.shotsFired || 0;
-        this.engine.phase = state.phase || 'PLAYING';
-        this.engine.startingLives = state.startingLives || statusObj.startingLives || 2;
-        this.engine.lastPlayedAction = state.lastAction || null;
-      } else if (statusObj.playerList) {
-        // Fallback: minimal player list without hand data
-        this.engine.players = statusObj.playerList.map(p => ({
-          ...p,
-          hand: [],
-          lives: statusObj.startingLives || 2,
-          isDead: false,
-        }));
-      }
+      // HOST: this.engine.players zaten network.startGame() -> engine.startNewGame()
+      // ile doğru kurulmuş durumda. Buraya dokunma!
+
       this.showBanner('OYUN BAŞLADI!', 'Masa hedefine göre kartlarınızı sürün veya blöf yapın.', 'turn');
       soundEngine.playVictory();
       this.updateHandUI(true);
-      // Update HUD seats without triggering broadcastState (would race with GAME_STARTED)
       this.updateChamberDots();
       if (this.dom.targetValue) {
         const targetNames = { 'A': 'ASLAR (A)', 'K': 'PAPAZLAR (K)', 'Q': 'KIZLAR (Q)' };
