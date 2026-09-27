@@ -50,11 +50,13 @@ export class GameScene {
     this.camera.position.set(0, 7.2, 4.4);
     this.camera.lookAt(0, 0.15, -0.75);
 
-    // 3. Renderer
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    // 3. Renderer — no alpha so WebGL owns its background (prevents CSS compositing flicker)
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.isMobile(), alpha: false });
+    this.renderer.setClearColor(0x0a100d, 1); // Match scene fog/bg: deep forest dark
     this.renderer.setSize(width, height);
-    // Limit pixel ratio to 1.5 to protect mobile/tablet GPUs and battery
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    // Mobile: cap pixel ratio at 1.0 to prevent GPU overload & flickering
+    const maxPR = this.isMobile() ? 1.0 : 1.5;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPR));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -75,8 +77,13 @@ export class GameScene {
     // 7. Event Listeners
     window.addEventListener('resize', this.onWindowResize.bind(this));
 
-    // 8. Start Render Loop
+    // 8. Start Render Loop — store bound ref once to avoid new fn on every frame
+    this._animateBound = this.animate.bind(this);
     this.animate();
+  }
+
+  isMobile() {
+    return window.innerWidth <= 850 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
   }
 
   setupLighting() {
@@ -1609,12 +1616,14 @@ export class GameScene {
 
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    const maxPR = this.isMobile() ? 1.0 : 1.5;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPR));
   }
 
   animate() {
     if (!this.animating) return;
-    requestAnimationFrame(this.animate.bind(this));
+    // Use stored bound reference — never create a new function on every frame
+    requestAnimationFrame(this._animateBound);
 
     // Gentle dust particle drift
     if (this.dustParticles) {
