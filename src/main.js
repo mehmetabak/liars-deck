@@ -161,7 +161,7 @@ class AppController {
 
     const modalLock = document.getElementById('modal-lock-icon');
     if (modalLock) modalLock.innerHTML = ICONS.LOCK;
-    
+
     // Table selection / Lobby modal icons
     const modalDice = document.getElementById('modal-lobby-dice-icon');
     if (modalDice) modalDice.innerHTML = ICONS.DICE;
@@ -207,13 +207,13 @@ class AppController {
     const el = document.documentElement;
     if (!document.fullscreenElement && !document.webkitFullscreenElement) {
       if (el.requestFullscreen) {
-        el.requestFullscreen().catch(() => {});
+        el.requestFullscreen().catch(() => { });
       } else if (el.webkitRequestFullscreen) {
         el.webkitRequestFullscreen();
       }
     } else {
       if (document.exitFullscreen) {
-        document.exitFullscreen().catch(() => {});
+        document.exitFullscreen().catch(() => { });
       } else if (document.webkitExitFullscreen) {
         document.webkitExitFullscreen();
       }
@@ -728,8 +728,8 @@ class AppController {
         this.selectedCardIds.delete(card.id);
         soundEngine.playCardSelect(false);
       } else {
-        if (this.selectedCardIds.size >= 3) {
-          alert('En fazla 3 kart seçebilirsiniz!');
+        if (this.selectedCardIds.size >= 4) {
+          alert('En fazla 4 kart seçebilirsiniz!');
           return;
         }
         this.selectedCardIds.add(card.id);
@@ -745,8 +745,8 @@ class AppController {
 
   handleChallengeRevealSequence(result) {
     const isBluff = result.wasBluff;
-    const shooterIndex = (result.shooterIndex !== undefined) 
-      ? result.shooterIndex 
+    const shooterIndex = (result.shooterIndex !== undefined)
+      ? result.shooterIndex
       : (result.wasBluff ? result.accusedIndex : result.challengerIndex);
     const shooter = this.engine.players[shooterIndex];
     const isLocalShooter = (shooterIndex === this.localSeatIndex);
