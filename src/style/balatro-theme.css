@@ -1258,15 +1258,22 @@ html, body {
     height: 10px;
   }
   .table-center-banner {
-    top: 96px;
+    top: 172px;
+    max-width: 90vw;
+    padding: 5px 12px;
+    border-width: 2px;
   }
   .banner-title {
-    font-size: 1.15rem;
-    letter-spacing: 1px;
+    font-size: 0.95rem;
+    letter-spacing: 0.8px;
+    line-height: 1.1;
   }
   .banner-sub {
-    font-size: 0.75rem;
-    padding: 2px 10px;
+    font-size: 0.72rem;
+    padding: 2px 8px;
+    max-width: 86vw;
+    white-space: normal;
+    text-align: center;
   }
 
   /* Tuck flank widgets into top corners under seats on mobile */
@@ -1389,5 +1396,158 @@ html, body {
   .btn-bot-sub {
     font-size: 0.65rem !important;
     padding: 2px 8px !important;
+  }
+}
+
+/* Mobile Landscape Mode (Phone rotated sideways: height <= 540px) */
+@media (orientation: landscape) and (max-height: 540px) {
+  .hud-top {
+    padding: 3px 12px;
+  }
+  .brand-badge {
+    padding: 2px 8px;
+    gap: 6px;
+  }
+  .brand-title {
+    font-size: 0.75rem;
+    letter-spacing: 1px;
+  }
+  .btn-icon-only {
+    width: 32px;
+    height: 32px;
+  }
+
+  /* Compact top seats */
+  .seats-container {
+    top: 34px;
+    padding: 0 8px;
+    gap: 6px;
+  }
+  .seat-card {
+    min-width: 55px;
+    padding: 2px 5px;
+    border-width: 1.5px;
+  }
+  .seat-name {
+    font-size: 0.58rem;
+    margin-bottom: 1px;
+  }
+  .seat-status {
+    font-size: 0.52rem;
+  }
+  .life-bullet {
+    width: 6px;
+    height: 8px;
+  }
+
+  /* Tuck flank widgets into bottom corners so they don't block the table or seats */
+  .hud-flank-left {
+    position: absolute;
+    top: auto;
+    bottom: 6px;
+    left: 8px;
+    width: 135px;
+    z-index: 35;
+  }
+  .hud-flank-right {
+    position: absolute;
+    top: auto;
+    bottom: 6px;
+    right: 8px;
+    width: 135px;
+    z-index: 35;
+  }
+  .hud-flank-left .dash-panel,
+  .hud-flank-right .dash-panel {
+    padding: 3px 6px;
+    gap: 5px;
+    border-radius: 6px;
+  }
+  .dash-icon-box {
+    width: 22px;
+    height: 22px;
+  }
+  .dash-icon-box svg {
+    width: 12px;
+    height: 12px;
+  }
+  .dash-label {
+    font-size: 0.5rem;
+  }
+  .dash-value {
+    font-size: 0.72rem;
+  }
+  .dash-odds-val {
+    font-size: 0.85rem;
+  }
+  .chamber-dot {
+    width: 5px;
+    height: 5px;
+  }
+
+  /* Compact center banner in landscape */
+  .table-center-banner {
+    top: 68px;
+    padding: 4px 14px;
+    max-width: 70vw;
+    border-width: 2px;
+  }
+  .banner-title {
+    font-size: 0.85rem;
+    letter-spacing: 0.8px;
+    line-height: 1.1;
+  }
+  .banner-sub {
+    font-size: 0.65rem;
+    padding: 2px 6px;
+    max-width: 68vw;
+  }
+
+  /* Compact hand rack and dock in landscape */
+  .player-dock {
+    bottom: 2px;
+    max-width: 420px;
+  }
+  .hand-rack {
+    min-height: 68px;
+    margin-bottom: 2px;
+    gap: -18px;
+  }
+  .balatro-card {
+    width: 46px;
+    height: 68px;
+    padding: 2px;
+    margin: 0 -8px;
+    border-width: 1.5px;
+  }
+  .card-rank {
+    font-size: 0.68rem;
+  }
+  .card-suit {
+    font-size: 0.58rem;
+  }
+  .card-center-art {
+    font-size: 0.95rem;
+  }
+  .card-joker-tag {
+    font-size: 0.45rem;
+    padding: 1px 2px;
+    bottom: 1px;
+  }
+
+  .action-controls {
+    gap: 3px;
+  }
+  .action-main-row {
+    gap: 5px;
+  }
+  .balatro-btn {
+    font-size: 0.68rem;
+    padding: 4px 8px;
+    border-radius: 5px;
+  }
+  .btn-bot-sub {
+    font-size: 0.6rem !important;
+    padding: 1px 6px !important;
   }
 }

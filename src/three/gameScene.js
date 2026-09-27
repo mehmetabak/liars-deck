@@ -1604,7 +1604,7 @@ export class GameScene {
     } else if (aspect < 1.05) {
       this.camera.fov = 50;
     } else {
-      this.camera.fov = 45;
+      this.camera.fov = height <= 520 ? 48 : 45;
     }
 
     this.camera.updateProjectionMatrix();
