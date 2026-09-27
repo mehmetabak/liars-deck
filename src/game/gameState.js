@@ -103,14 +103,14 @@ export class GameEngine {
     });
   }
 
-  // A player places 1-3 cards face down with a claim
+  // A player places 1-4 cards face down with a claim
   playCards(playerIndex, cardIds) {
     if (this.phase !== 'PLAYING' || this.currentTurnIndex !== playerIndex) return false;
 
     const player = this.players[playerIndex];
     if (!player || player.isDead) return false;
 
-    if (!cardIds || cardIds.length === 0 || cardIds.length > 3) return false;
+    if (!cardIds || cardIds.length === 0 || cardIds.length > 4) return false;
 
     // Extract cards from player hand
     const playedCards = [];
