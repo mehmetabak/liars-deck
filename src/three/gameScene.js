@@ -1592,9 +1592,24 @@ export class GameScene {
     if (!this.container || !this.camera || !this.renderer) return;
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
-    this.camera.aspect = width / height;
+    const aspect = width / height;
+    this.camera.aspect = aspect;
+
+    // Responsive FOV:
+    // Mobile Portrait (Android / iPhone): aspect < 0.75 -> fov 56 to frame full poker table
+    // Tablet Portrait (iPad): aspect < 1.05 -> fov 50
+    // PC Desktop / iPad Landscape: aspect >= 1.05 -> fov 45
+    if (aspect < 0.75) {
+      this.camera.fov = 56;
+    } else if (aspect < 1.05) {
+      this.camera.fov = 50;
+    } else {
+      this.camera.fov = 45;
+    }
+
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   }
 
   animate() {

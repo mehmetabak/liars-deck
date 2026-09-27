@@ -75,6 +75,24 @@ class AppController {
       btnLives1: document.getElementById('btn-lives-1'),
       labelSelectedLives: document.getElementById('label-selected-lives'),
 
+      // Online Room Staging Modal (Başlatma Paneli)
+      modalRoomStaging: document.getElementById('modal-room-staging'),
+      stagingCodeDisplay: document.getElementById('staging-code-display'),
+      stagingSeatsList: document.getElementById('staging-seats-list'),
+      btnStagingCopyCode: document.getElementById('btn-staging-copy-code'),
+      btnStagingCopyLink: document.getElementById('btn-staging-copy-link'),
+      stagingCopyToast: document.getElementById('staging-copy-toast'),
+      stagingLogMsg: document.getElementById('staging-log-msg'),
+      stagingHostControls: document.getElementById('staging-host-controls'),
+      stagingGuestControls: document.getElementById('staging-guest-controls'),
+      btnStagingStart: document.getElementById('btn-staging-start'),
+      btnStagingLeaveHost: document.getElementById('btn-staging-leave-host'),
+      btnStagingLeaveGuest: document.getElementById('btn-staging-leave-guest'),
+      btnStagingLives2: document.getElementById('btn-staging-lives-2'),
+      btnStagingLives1: document.getElementById('btn-staging-lives-1'),
+      stagingCopyIcon: document.getElementById('staging-copy-icon'),
+      stagingLinkIcon: document.getElementById('staging-link-icon'),
+
       modalRoulette: document.getElementById('modal-roulette'),
       rouletteVictimName: document.getElementById('roulette-victim-name'),
       rouletteModalOdds: document.getElementById('roulette-modal-odds'),
@@ -107,7 +125,17 @@ class AppController {
     // 5. Bind UI Events
     this.bindEvents();
 
-    // 6. Check Security Gate (Vercel Private Protection)
+    // 6. Check URL Invite Parameters (One-tap invitation join on Vercel)
+    const urlParams = new URLSearchParams(window.location.search);
+    const roomParam = urlParams.get('room');
+    if (roomParam && this.dom.inputRoomCode) {
+      this.dom.inputRoomCode.value = roomParam.trim().toUpperCase();
+      if (this.dom.lobbyStatusMsg) {
+        this.dom.lobbyStatusMsg.textContent = `Davet bağlantısı algılandı: Oda ${roomParam.toUpperCase()}`;
+      }
+    }
+
+    // 7. Check Security Gate (Vercel Private Protection)
     if (!securityGate.isAuthenticated()) {
       this.openSecurityModal();
     } else {
@@ -137,6 +165,10 @@ class AppController {
     if (lobbyBot) lobbyBot.innerHTML = ICONS.BOT;
     const lobbyJoin = document.getElementById('lobby-join-icon');
     if (lobbyJoin) lobbyJoin.innerHTML = ICONS.JOIN;
+
+    // Staging room icons
+    if (this.dom.stagingCopyIcon) this.dom.stagingCopyIcon.innerHTML = ICONS.COPY;
+    if (this.dom.stagingLinkIcon) this.dom.stagingLinkIcon.innerHTML = ICONS.LINK;
 
     // Trigger modal icon
     const modalSkull = document.getElementById('modal-skull-icon');
@@ -263,9 +295,11 @@ class AppController {
       const name = this.dom.inputPlayerName.value || 'Host';
       this.dom.lobbyStatusMsg.textContent = 'Oda kuruluyor (WebRTC)...';
       try {
-        const code = await this.network.createRoom(null, name);
-        this.dom.lobbyStatusMsg.textContent = `Oda hazır! Arkadaşlarınızla paylaşın: ${code}`;
-        this.startSoloGame(name);
+        await this.network.createRoom(null, name, this.selectedStartingLives);
+        this.localSeatIndex = 0;
+        this.dom.modalLobby.style.display = 'none';
+        this.openStagingModal();
+        this.renderStagingRoom();
       } catch (err) {
         this.dom.lobbyStatusMsg.textContent = 'Hata: ' + err.message;
       }
@@ -283,10 +317,82 @@ class AppController {
       try {
         await this.network.joinRoom(code, name);
         this.dom.modalLobby.style.display = 'none';
+        this.openStagingModal();
+        this.renderStagingRoom();
       } catch (err) {
         this.dom.lobbyStatusMsg.textContent = 'Bağlantı hatası: ' + err.message;
       }
     });
+
+    // Staging Room Actions
+    if (this.dom.btnStagingCopyCode) {
+      this.dom.btnStagingCopyCode.addEventListener('click', () => {
+        soundEngine.playClick();
+        const code = this.network.displayRoomCode || '';
+        this.copyToClipboard(code, `ODA KODU KOPYALANDI: ${code}`);
+      });
+    }
+
+    if (this.dom.btnStagingCopyLink) {
+      this.dom.btnStagingCopyLink.addEventListener('click', () => {
+        soundEngine.playClick();
+        const code = this.network.displayRoomCode || '';
+        const url = `${window.location.origin}${window.location.pathname}?room=${code}`;
+        this.copyToClipboard(url, 'DAVET LİNKİ KOPYALANDI! ✓');
+      });
+    }
+
+    if (this.dom.btnStagingLives2) {
+      this.dom.btnStagingLives2.addEventListener('click', () => {
+        if (!this.network.isHost) return;
+        soundEngine.playClick();
+        this.selectedStartingLives = 2;
+        this.network.setStartingLives(2);
+        this.renderStagingRoom();
+      });
+    }
+
+    if (this.dom.btnStagingLives1) {
+      this.dom.btnStagingLives1.addEventListener('click', () => {
+        if (!this.network.isHost) return;
+        soundEngine.playClick();
+        this.selectedStartingLives = 1;
+        this.network.setStartingLives(1);
+        this.renderStagingRoom();
+      });
+    }
+
+    if (this.dom.btnStagingStart) {
+      this.dom.btnStagingStart.addEventListener('click', () => {
+        if (!this.network.isHost) return;
+        soundEngine.playClick();
+        const playerList = this.network.startGame();
+        if (playerList) {
+          this.closeStagingModal();
+          this.showBanner('OYUN BAŞLADI!', 'Masa hedefine göre kartlarınızı sürün veya blöf yapın.', 'turn');
+          soundEngine.playVictory();
+          this.updateHandUI(true);
+        }
+      });
+    }
+
+    if (this.dom.btnStagingLeaveHost) {
+      this.dom.btnStagingLeaveHost.addEventListener('click', () => {
+        soundEngine.playClick();
+        this.network.leaveRoom();
+        this.closeStagingModal();
+        this.openLobbyModal();
+      });
+    }
+
+    if (this.dom.btnStagingLeaveGuest) {
+      this.dom.btnStagingLeaveGuest.addEventListener('click', () => {
+        soundEngine.playClick();
+        this.network.leaveRoom();
+        this.closeStagingModal();
+        this.openLobbyModal();
+      });
+    }
 
     // Gameplay Action Buttons
     this.dom.btnPlayCards.addEventListener('click', () => {
@@ -452,6 +558,11 @@ class AppController {
 
     const canChallenge = isMyTurn && isAlive && !!this.engine.lastPlayedAction && (this.engine.lastPlayedAction.playerIndex !== this.localSeatIndex);
     this.dom.btnCallLiar.disabled = !canChallenge;
+
+    // Broadcast state to online clients if this machine is host
+    if (this.network.isHost && this.network.connections && this.network.connections.size > 0) {
+      this.network.broadcastState(data);
+    }
 
     // 6. Handle Challenge Reveal
     if (data.challengeResult) {
@@ -701,8 +812,9 @@ class AppController {
     this.showBanner('🏆 ŞAMPİYON!', `${winner.name} MASADAKİ HERKESİ ELETEREK KAZANDI!`, 'truth');
   }
 
-  // Reliable Bot Turn Execution (Guaranteed to pass turns without hanging)
+  // Reliable Bot Turn Execution (Host-only to prevent duplicate decisions)
   triggerBotTurnIfNeeded(botPlayer) {
+    if (!this.network.isHost) return;
     if (!botPlayer || !botPlayer.isBot) return;
 
     if (this.activeBotTimer) {
@@ -738,13 +850,32 @@ class AppController {
   }
 
   showBanner(title, sub, theme = 'turn') {
+    if (this.bannerTimer) {
+      clearTimeout(this.bannerTimer);
+      this.bannerTimer = null;
+    }
+
     if (this.dom.centerBanner) {
+      this.dom.centerBanner.classList.remove('banner-fade-out');
+      this.dom.centerBanner.style.display = 'flex';
       this.dom.centerBanner.className = `table-center-banner theme-${theme}`;
       void this.dom.centerBanner.offsetWidth; // trigger reflow for smooth pop animation
       this.dom.centerBanner.classList.add('banner-pop');
     }
     if (this.dom.bannerTitle) this.dom.bannerTitle.textContent = title;
     if (this.dom.bannerSub) this.dom.bannerSub.textContent = sub;
+
+    // Automatically close banner after 5 seconds on screen
+    this.bannerTimer = setTimeout(() => {
+      if (this.dom.centerBanner) {
+        this.dom.centerBanner.classList.add('banner-fade-out');
+        setTimeout(() => {
+          if (this.dom.centerBanner && this.dom.centerBanner.classList.contains('banner-fade-out')) {
+            this.dom.centerBanner.style.display = 'none';
+          }
+        }, 400);
+      }
+    }, 5000);
   }
 
   triggerScreenFlashRed() {
@@ -758,10 +889,264 @@ class AppController {
     setTimeout(() => this.dom.container.classList.remove(className), 450);
   }
 
+  openStagingModal() {
+    if (this.dom.modalRoomStaging) {
+      this.dom.modalRoomStaging.style.display = 'flex';
+    }
+  }
+
+  closeStagingModal() {
+    if (this.dom.modalRoomStaging) {
+      this.dom.modalRoomStaging.style.display = 'none';
+    }
+  }
+
+  showStagingToast(msg) {
+    if (!this.dom.stagingCopyToast) return;
+    this.dom.stagingCopyToast.textContent = msg;
+    this.dom.stagingCopyToast.style.display = 'block';
+    this.dom.stagingCopyToast.classList.add('active');
+    if (this.stagingToastTimer) clearTimeout(this.stagingToastTimer);
+    this.stagingToastTimer = setTimeout(() => {
+      this.dom.stagingCopyToast.classList.remove('active');
+      this.dom.stagingCopyToast.style.display = 'none';
+    }, 2200);
+  }
+
+  async copyToClipboard(text, feedbackMsg) {
+    if (!text) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        this.fallbackCopy(text);
+      }
+      this.showStagingToast(feedbackMsg);
+    } catch (err) {
+      this.fallbackCopy(text);
+      this.showStagingToast(feedbackMsg);
+    }
+  }
+
+  fallbackCopy(text) {
+    const textArea = document.createElement('textarea');
+    textArea.value = text;
+    textArea.style.position = 'fixed';
+    textArea.style.left = '-999999px';
+    textArea.style.top = '-999999px';
+    document.body.appendChild(textArea);
+    textArea.focus();
+    textArea.select();
+    try {
+      document.execCommand('copy');
+    } catch (e) {
+      console.warn('Copy fallback failed', e);
+    }
+    textArea.remove();
+  }
+
+  renderStagingRoom() {
+    const isHost = this.network.isHost;
+    const roomCode = this.network.displayRoomCode || '----';
+    const slots = this.network.roomSlots || [];
+    const lives = this.selectedStartingLives || 2;
+
+    if (this.dom.stagingCodeDisplay) {
+      this.dom.stagingCodeDisplay.textContent = roomCode;
+    }
+
+    if (this.dom.stagingHostControls) {
+      this.dom.stagingHostControls.style.display = isHost ? 'flex' : 'none';
+    }
+    if (this.dom.stagingGuestControls) {
+      this.dom.stagingGuestControls.style.display = isHost ? 'none' : 'flex';
+    }
+
+    if (this.dom.btnStagingLives2 && this.dom.btnStagingLives1) {
+      this.dom.btnStagingLives2.classList.toggle('active', lives === 2);
+      this.dom.btnStagingLives1.classList.toggle('active', lives === 1);
+      this.dom.btnStagingLives2.disabled = !isHost;
+      this.dom.btnStagingLives1.disabled = !isHost;
+    }
+
+    if (!this.dom.stagingSeatsList) return;
+    this.dom.stagingSeatsList.innerHTML = '';
+
+    const botPersonalities = {
+      GAMBLER: 'Kumarbaz • Agresif',
+      ANALYST: 'Analist • Matematiksel',
+      WILDCARD: 'Dengesiz • Kaotik',
+    };
+
+    slots.forEach((slot, index) => {
+      const card = document.createElement('div');
+      card.className = 'staging-seat-card';
+      const isMe = (index === this.localSeatIndex);
+      if (isMe) card.classList.add('is-local');
+
+      if (slot.type === 'HOST') {
+        card.classList.add('type-host');
+        card.innerHTML = `
+          <div class="seat-top-row">
+            <span class="seat-num">MASA #${index + 1}</span>
+            <span class="seat-role-pill host">${ICONS.CROWN} KURUCU</span>
+          </div>
+          <div class="seat-avatar host-avatar">${ICONS.USER}</div>
+          <div class="seat-player-name">${slot.name} ${isMe ? '(SEN)' : ''}</div>
+          <div class="seat-status-tag online">HAZIR</div>
+        `;
+      } else if (slot.type === 'PLAYER') {
+        card.classList.add('type-player');
+        card.innerHTML = `
+          <div class="seat-top-row">
+            <span class="seat-num">KOLTUK #${index + 1}</span>
+            <span class="seat-role-pill player">${ICONS.USER} OYUNCU</span>
+          </div>
+          <div class="seat-avatar player-avatar">${ICONS.USER}</div>
+          <div class="seat-player-name">${slot.name} ${isMe ? '(SEN)' : ''}</div>
+          <div class="seat-status-tag online">BAĞLANDI</div>
+        `;
+      } else if (slot.type === 'BOT') {
+        card.classList.add('type-bot');
+        const personality = botPersonalities[slot.botType] || 'Yapay Zeka';
+        let botActionsHtml = '';
+        if (isHost) {
+          botActionsHtml = `
+            <button class="btn-slot-remove" data-seat="${index}" title="Botu Kaldır">KOLTUĞU BOŞALT</button>
+          `;
+        }
+        card.innerHTML = `
+          <div class="seat-top-row">
+            <span class="seat-num">KOLTUK #${index + 1}</span>
+            <span class="seat-role-pill bot">${ICONS.BOT} YAPAY ZEKA</span>
+          </div>
+          <div class="seat-avatar bot-avatar">${ICONS.BOT}</div>
+          <div class="seat-player-name">${slot.name}</div>
+          <div class="seat-bot-desc">${personality}</div>
+          ${botActionsHtml}
+        `;
+      } else {
+        // EMPTY
+        card.classList.add('type-empty');
+        let emptyActionHtml = '';
+        if (isHost) {
+          emptyActionHtml = `
+            <button class="btn-slot-bot" data-seat="${index}">+ BOT EKLE</button>
+          `;
+        } else {
+          emptyActionHtml = `<div class="seat-empty-hint">Oyuncu Bekleniyor...</div>`;
+        }
+        card.innerHTML = `
+          <div class="seat-top-row">
+            <span class="seat-num">KOLTUK #${index + 1}</span>
+            <span class="seat-role-pill empty">BOŞ</span>
+          </div>
+          <div class="seat-avatar empty-avatar">${ICONS.PLUS}</div>
+          <div class="seat-player-name empty-text">Boş Koltuk</div>
+          ${emptyActionHtml}
+        `;
+      }
+
+      this.dom.stagingSeatsList.appendChild(card);
+    });
+
+    // Bind slot bot add/remove buttons
+    if (isHost) {
+      this.dom.stagingSeatsList.querySelectorAll('.btn-slot-bot').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          soundEngine.playClick();
+          const seatIdx = parseInt(e.currentTarget.getAttribute('data-seat'), 10);
+          const types = ['GAMBLER', 'ANALYST', 'WILDCARD'];
+          const pickedType = types[(seatIdx - 1) % types.length];
+          this.network.addBotToSlot(seatIdx, pickedType);
+          this.renderStagingRoom();
+        });
+      });
+
+      this.dom.stagingSeatsList.querySelectorAll('.btn-slot-remove').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          soundEngine.playClick();
+          const seatIdx = parseInt(e.currentTarget.getAttribute('data-seat'), 10);
+          this.network.removeBotFromSlot(seatIdx);
+          this.renderStagingRoom();
+        });
+      });
+    }
+  }
+
   onNetworkStatus(statusObj) {
     console.log('[P2P Network Status]', statusObj);
+
     if (statusObj.status === 'HOST_READY') {
-      this.dom.lobbyStatusMsg.textContent = `Oda Kodunuz: ${statusObj.roomCode}`;
+      this.localSeatIndex = 0;
+      this.renderStagingRoom();
+    } else if (statusObj.status === 'LOBBY_UPDATE') {
+      if (statusObj.startingLives !== undefined) {
+        this.selectedStartingLives = statusObj.startingLives;
+      }
+      this.renderStagingRoom();
+    } else if (statusObj.status === 'LOBBY_JOINED') {
+      this.localSeatIndex = statusObj.assignedSeat;
+      this.renderStagingRoom();
+      this.showStagingToast(`ODAYA KATILDINIZ! (Koltuk #${this.localSeatIndex + 1})`);
+    } else if (statusObj.status === 'GAME_STARTED') {
+      this.closeStagingModal();
+      if (statusObj.playerList) {
+        this.engine.players = statusObj.playerList.map(p => ({
+          ...p,
+          hand: [],
+          lives: statusObj.startingLives || 2,
+          isDead: false,
+        }));
+      }
+      if (statusObj.state) {
+        this.onNetworkStatus({ status: 'REMOTE_STATE', state: statusObj.state });
+      }
+      this.showBanner('OYUN BAŞLADI!', 'Masa hedefine göre kartlarınızı sürün veya blöf yapın.', 'turn');
+      soundEngine.playVictory();
+      this.updateHandUI(true);
+    } else if (statusObj.status === 'REMOTE_STATE') {
+      const state = statusObj.state;
+      if (!state) return;
+
+      // Synchronize client game engine
+      this.engine.players = state.players.map(p => ({
+        id: p.id,
+        name: p.name,
+        isBot: p.isBot,
+        seat: p.seat,
+        hand: p.seat === this.localSeatIndex ? (p.hand || []) : new Array(p.cardCount || 0).fill({ rank: '?', suit: '?' }),
+        lives: p.lives,
+        isDead: p.isDead,
+      }));
+      this.engine.currentTurnIndex = state.currentTurnIndex;
+      this.engine.tableTarget = state.tableTarget;
+      this.engine.shotsFired = state.shotsFired;
+      this.engine.phase = state.phase;
+      this.engine.pendingShooterIndex = state.pendingShooterIndex;
+      this.engine.startingLives = state.startingLives;
+
+      // If an opponent played cards, show them being tossed onto table
+      if (state.lastAction && state.lastAction !== this.lastProcessedAction) {
+        if (state.lastAction.playerIndex !== this.localSeatIndex && state.lastAction.cards) {
+          soundEngine.playCardSlide();
+          this.scene.addPlayedCardsToTable(state.lastAction.cards, state.lastAction.playerIndex);
+        }
+        this.lastProcessedAction = state.lastAction;
+      }
+
+      this.onGameStateUpdate(state);
+    } else if (statusObj.status === 'HOST_DISCONNECTED') {
+      soundEngine.playTriggerClick();
+      alert('Oda kurucusu ayrıldı veya bağlantı kesildi!');
+      this.closeStagingModal();
+      this.openLobbyModal();
+    } else if (statusObj.status === 'ERROR') {
+      soundEngine.playTriggerClick();
+      if (this.dom.lobbyStatusMsg) {
+        this.dom.lobbyStatusMsg.textContent = statusObj.message || 'Bağlantı hatası!';
+      }
+      this.showBanner('BAĞLANTI HATASI', statusObj.message || 'Hata oluştu', 'roulette');
     }
   }
 }

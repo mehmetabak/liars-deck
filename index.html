@@ -208,6 +208,135 @@
     </div>
   </div>
 
+  <!-- MODAL: Advanced Online Room Staging / Launch Panel (Online Başlatma Paneli) -->
+  <div id="modal-room-staging" class="modal-overlay" style="display: none;">
+    <div class="modal-box staging-modal-box">
+      <!-- Top Bar: Room Code & Quick Share Actions -->
+      <div class="staging-header">
+        <div class="staging-title-group">
+          <div class="staging-subtitle">ONLINE MASA HAZIRLIĞI</div>
+          <div class="staging-code-box">
+            <span class="staging-code-label">ODA KODU:</span>
+            <span id="staging-code-display" class="staging-code-number">----</span>
+          </div>
+        </div>
+        
+        <div class="staging-actions-bar">
+          <button id="btn-staging-copy-code" type="button" class="balatro-btn btn-secondary btn-icon-label" title="Kodu Kopyala">
+            <span id="staging-copy-icon"></span> KODU KOPYALA
+          </button>
+          <button id="btn-staging-copy-link" type="button" class="balatro-btn btn-gold btn-icon-label" title="Davet Linkini Kopyala">
+            <span id="staging-link-icon"></span> LİNKİ KOPYALA
+          </button>
+        </div>
+      </div>
+
+      <!-- Copy feedback notification -->
+      <div id="staging-copy-toast" class="staging-toast" style="display: none;"></div>
+
+      <!-- 4 Seats Staging Grid (Responsive 2x2 on PC/iPad, 1-col on mobile) -->
+      <div id="staging-seats-list" class="staging-seats-grid">
+        <!-- Slot 0: Host -->
+        <div id="staging-slot-0" class="staging-seat-card host-seat">
+          <div class="staging-seat-header">
+            <span class="seat-badge-pill pill-gold">KOLTUK 1 (GÜNEY)</span>
+            <span class="seat-role-pill">HOST 👑</span>
+          </div>
+          <div class="staging-seat-body">
+            <div id="staging-slot-avatar-0" class="slot-avatar"></div>
+            <div class="slot-info">
+              <div id="staging-slot-name-0" class="slot-player-name">Mehmet</div>
+              <div class="slot-status-text text-green">● Masa Sahibi (Hazır)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Slot 1 -->
+        <div id="staging-slot-1" class="staging-seat-card">
+          <div class="staging-seat-header">
+            <span class="seat-badge-pill">KOLTUK 2 (BATI)</span>
+            <span id="staging-slot-tag-1" class="seat-role-pill">BOŞ</span>
+          </div>
+          <div class="staging-seat-body">
+            <div id="staging-slot-avatar-1" class="slot-avatar"></div>
+            <div class="slot-info">
+              <div id="staging-slot-name-1" class="slot-player-name">Boş Koltuk</div>
+              <div id="staging-slot-status-1" class="slot-status-text">Oyuncu veya bot bekleniyor...</div>
+            </div>
+          </div>
+          <div id="staging-slot-actions-1" class="staging-slot-actions"></div>
+        </div>
+
+        <!-- Slot 2 -->
+        <div id="staging-slot-2" class="staging-seat-card">
+          <div class="staging-seat-header">
+            <span class="seat-badge-pill">KOLTUK 3 (KUZEY)</span>
+            <span id="staging-slot-tag-2" class="seat-role-pill">BOT</span>
+          </div>
+          <div class="staging-seat-body">
+            <div id="staging-slot-avatar-2" class="slot-avatar"></div>
+            <div class="slot-info">
+              <div id="staging-slot-name-2" class="slot-player-name">Bot Zeynep (Analist)</div>
+              <div id="staging-slot-status-2" class="slot-status-text">Yapay Zeka (Hazır)</div>
+            </div>
+          </div>
+          <div id="staging-slot-actions-2" class="staging-slot-actions"></div>
+        </div>
+
+        <!-- Slot 3 -->
+        <div id="staging-slot-3" class="staging-seat-card">
+          <div class="staging-seat-header">
+            <span class="seat-badge-pill">KOLTUK 4 (DOĞU)</span>
+            <span id="staging-slot-tag-3" class="seat-role-pill">BOT</span>
+          </div>
+          <div class="staging-seat-body">
+            <div id="staging-slot-avatar-3" class="slot-avatar"></div>
+            <div class="slot-info">
+              <div id="staging-slot-name-3" class="slot-player-name">Bot Mert (Dengesiz)</div>
+              <div id="staging-slot-status-3" class="slot-status-text">Yapay Zeka (Hazır)</div>
+            </div>
+          </div>
+          <div id="staging-slot-actions-3" class="staging-slot-actions"></div>
+        </div>
+      </div>
+
+      <!-- Staging Starting Lives Rule Selector -->
+      <div class="staging-rules-bar">
+        <div class="staging-rules-label">BAŞLANGIÇ CANI:</div>
+        <div id="staging-lives-selector" class="staging-lives-buttons">
+          <button id="btn-staging-lives-2" type="button" class="balatro-btn btn-gold active-lives-btn">●● 2 CAN (STANDART)</button>
+          <button id="btn-staging-lives-1" type="button" class="balatro-btn btn-secondary">● 1 CAN (TEK KURŞUN)</button>
+        </div>
+      </div>
+
+      <!-- Live Log Feedback -->
+      <div id="staging-log-msg" class="staging-log-msg">Oda hazır! Arkadaşlarınızla kodu paylaşın.</div>
+
+      <!-- Staging Footer Buttons -->
+      <div class="staging-footer">
+        <!-- Host Controls -->
+        <div id="staging-host-controls" style="display: flex; gap: 10px; width: 100%;">
+          <button id="btn-staging-start" type="button" class="balatro-btn btn-play" style="flex: 2; padding: 13px; font-size: 1rem;">
+            OYUNU BAŞLAT
+          </button>
+          <button id="btn-staging-leave-host" type="button" class="balatro-btn btn-secondary" style="flex: 1; padding: 13px;">
+            ODAYI KAPAT
+          </button>
+        </div>
+
+        <!-- Guest Waiting Controls -->
+        <div id="staging-guest-controls" style="display: none; width: 100%; flex-direction: column; gap: 8px;">
+          <div class="guest-waiting-box">
+            <span class="pulsing-dot">●</span> Masa sahibinin oyunu başlatması bekleniyor...
+          </div>
+          <button id="btn-staging-leave-guest" type="button" class="balatro-btn btn-secondary" style="width: 100%; padding: 12px;">
+            ODADAN AYRIL
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL 3: Russian Roulette Trigger Tension Modal -->
   <div id="modal-roulette" class="modal-overlay" style="display: none;">
     <div class="modal-box roulette-trigger-modal">
