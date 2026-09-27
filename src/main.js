@@ -342,16 +342,26 @@ class AppController {
 
     this.dom.btnPlaySolo.addEventListener('click', () => {
       soundEngine.playClick();
+      this.clearSession();
+      this.clearRoomUrl();
+      this.updateSavedSessionUI(null);
+      this.network.leaveRoom();
       this.startSoloGame();
     });
 
     this.dom.btnCreateRoom.addEventListener('click', async () => {
       soundEngine.playClick();
+      this.clearSession();
+      this.clearRoomUrl();
+      this.updateSavedSessionUI(null);
+      this.network.leaveRoom();
+
       const name = this.dom.inputPlayerName.value || 'Host';
-      this.dom.lobbyStatusMsg.textContent = 'Oda kuruluyor (WebRTC)...';
+      this.dom.lobbyStatusMsg.textContent = 'Yeni oda kuruluyor (WebRTC)...';
       try {
         await this.network.createRoom(null, name, this.selectedStartingLives);
         this.localSeatIndex = 0;
+        this.initSeatCards();
         this.dom.modalLobby.style.display = 'none';
         this.openStagingModal();
         this.renderStagingRoom();
@@ -368,6 +378,8 @@ class AppController {
         alert('Lütfen oda kodunu girin!');
         return;
       }
+      this.clearSession();
+      this.updateSavedSessionUI(null);
       this.dom.lobbyStatusMsg.textContent = 'Odaya bağlanılıyor...';
       try {
         await this.network.joinRoom(code, name);
@@ -378,6 +390,32 @@ class AppController {
         this.dom.lobbyStatusMsg.textContent = 'Bağlantı hatası: ' + err.message;
       }
     });
+
+    // Saved session actions in Lobby
+    const btnResumeSaved = document.getElementById('btn-resume-saved-room');
+    const btnForgetSaved = document.getElementById('btn-forget-saved-room');
+    if (btnResumeSaved) {
+      btnResumeSaved.addEventListener('click', async () => {
+        soundEngine.playClick();
+        const session = this.loadSession();
+        if (session && session.roomCode) {
+          await this.resumeActiveSession(session);
+        }
+      });
+    }
+    if (btnForgetSaved) {
+      btnForgetSaved.addEventListener('click', () => {
+        soundEngine.playClick();
+        this.clearSession();
+        this.clearRoomUrl();
+        this.network.leaveRoom();
+        if (this.dom.inputRoomCode) this.dom.inputRoomCode.value = '';
+        this.updateSavedSessionUI(null);
+        if (this.dom.lobbyStatusMsg) {
+          this.dom.lobbyStatusMsg.textContent = 'Eski oturum silindi. Temiz yeni oyun kurabilirsiniz.';
+        }
+      });
+    }
 
     // Staging Room Actions
     if (this.dom.btnStagingCopyCode) {
@@ -638,62 +676,96 @@ class AppController {
     } catch (e) {}
   }
 
+  updateSavedSessionUI(session) {
+    const box = document.getElementById('lobby-saved-session-box');
+    const label = document.getElementById('saved-room-code-label');
+    if (!box) return;
+
+    if (session && session.roomCode) {
+      box.style.display = 'block';
+      if (label) {
+        label.textContent = `#${session.roomCode.toUpperCase()} (${session.isHost ? 'KURUCU' : 'MİSAFİR'})`;
+      }
+    } else {
+      box.style.display = 'none';
+    }
+  }
+
   async checkAndResumeSession(roomParam) {
     const session = this.loadSession();
 
     // 1. Session exists and matches or has room
-    if (session && session.roomCode && (!roomParam || session.roomCode === roomParam.toUpperCase())) {
+    if (session && session.roomCode && (!roomParam || session.roomCode.toUpperCase() === roomParam.toUpperCase())) {
       console.log('[Session] Resuming session:', session);
       if (this.dom.inputPlayerName && session.playerName) {
         this.dom.inputPlayerName.value = session.playerName;
       }
-      this.showBanner('YENİDEN BAĞLANILIYOR...', `Oda ${session.roomCode} yükleniyor`, 'turn');
-
-      if (session.isHost) {
-        try {
-          await this.network.createRoom(session.roomCode, session.playerName, session.startingLives || 2);
-          this.localSeatIndex = 0;
-          this.scene.setLocalSeat(0);
-          this.openStagingModal();
-          this.renderStagingRoom();
-          return;
-        } catch (err) {
-          console.warn('[Session] Host resume error:', err);
-          this.clearSession();
-          this.clearRoomUrl();
-          this.openLobbyModal();
-          return;
-        }
-      } else {
-        try {
-          await this.network.joinRoom(session.roomCode, session.playerName);
-          this.openStagingModal();
-          this.renderStagingRoom();
-          return;
-        } catch (err) {
-          console.warn('[Session] Guest resume error:', err);
-          this.clearSession();
-          this.clearRoomUrl();
-          this.openLobbyModal();
-          return;
-        }
+      if (this.dom.inputRoomCode) {
+        this.dom.inputRoomCode.value = session.roomCode.toUpperCase();
       }
+      this.updateSavedSessionUI(session);
+      await this.resumeActiveSession(session);
+      return;
     }
 
     // 2. No session, but URL has ?room=CODE
     if (roomParam) {
+      const cleanParam = roomParam.trim().toUpperCase();
       if (this.dom.inputRoomCode) {
-        this.dom.inputRoomCode.value = roomParam.trim().toUpperCase();
+        this.dom.inputRoomCode.value = cleanParam;
       }
       this.openLobbyModal();
+      this.updateSavedSessionUI(null);
       if (this.dom.lobbyStatusMsg) {
-        this.dom.lobbyStatusMsg.textContent = `Davet bağlantısı: Oda ${roomParam.toUpperCase()}. İsminizi girip Katıl'a basın!`;
+        this.dom.lobbyStatusMsg.textContent = `Davet bağlantısı: Oda #${cleanParam}. Katıl'a basarak oyuna girin!`;
       }
       return;
     }
 
     // 3. Normal fresh start
     this.openLobbyModal();
+    this.updateSavedSessionUI(null);
+  }
+
+  async resumeActiveSession(session) {
+    const targetRoom = session.roomCode.toUpperCase();
+    this.showBanner('YENİDEN BAĞLANILIYOR...', `Oda #${targetRoom} kontrol ediliyor`, 'turn');
+
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('Zaman aşımı: Oda yanıt vermedi.')), 5000)
+    );
+
+    try {
+      if (session.isHost) {
+        await Promise.race([
+          this.network.createRoom(targetRoom, session.playerName, session.startingLives || 2),
+          timeoutPromise
+        ]);
+        this.localSeatIndex = 0;
+        this.scene.setLocalSeat(0);
+        this.initSeatCards();
+        this.openStagingModal();
+        this.renderStagingRoom();
+      } else {
+        await Promise.race([
+          this.network.joinRoom(targetRoom, session.playerName),
+          timeoutPromise
+        ]);
+        this.initSeatCards();
+        this.openStagingModal();
+        this.renderStagingRoom();
+      }
+    } catch (err) {
+      console.warn('[Session] Reconnect failed or room closed:', err);
+      this.clearSession();
+      this.clearRoomUrl();
+      this.network.leaveRoom();
+      this.openLobbyModal();
+      this.updateSavedSessionUI(null);
+      if (this.dom.lobbyStatusMsg) {
+        this.dom.lobbyStatusMsg.textContent = `Eski oda (#${targetRoom}) kapandı. Yeni bir masa kurabilirsiniz.`;
+      }
+    }
   }
 
   openLobbyModal() {

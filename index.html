@@ -195,8 +195,24 @@
       <div id="modal-lobby-dice-icon"
         style="display: flex; justify-content: center; margin-bottom: 12px; color: var(--border-gold);"></div>
       <div class="modal-title">MASA SEÇİMİ</div>
-      <div class="modal-desc">
-        Arkadaşlarınızla P2P (gecikmesiz) oynamak için oda açın veya doğrudan botlarla tek kişilik oyuna başlayın!
+      <!-- Reconnect or Abandon Old Room Session Widget -->
+      <div id="lobby-saved-session-box"
+        style="display: none; background: rgba(255, 211, 42, 0.12); border: 1.5px dashed var(--border-gold); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; text-align: left;">
+        <div
+          style="font-family: var(--font-retro); font-size: 0.8rem; color: var(--border-gold); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
+          <span>⏳ ÖNCEKİ ODA BULUNDU:</span>
+          <strong id="saved-room-code-label" style="color: #fff; font-size: 0.92rem;">#----</strong>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button id="btn-resume-saved-room" type="button" class="balatro-btn btn-play"
+            style="flex: 1; padding: 8px; font-size: 0.75rem;">
+            🔄 TEKRAR BAĞLAN
+          </button>
+          <button id="btn-forget-saved-room" type="button" class="balatro-btn btn-secondary"
+            style="flex: 1; padding: 8px; font-size: 0.75rem; color: #ff6b81; border-color: rgba(255, 107, 129, 0.45);">
+            ❌ BU ODAYI UNUT / SIFIRLA
+          </button>
+        </div>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px;">
