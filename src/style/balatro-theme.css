@@ -40,21 +40,12 @@
 html, body {
   width: 100%;
   height: 100%;
-  height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
-  overscroll-behavior-y: none;
-  -webkit-overflow-scrolling: auto;
   background-color: var(--bg-deep);
   color: var(--text-main);
   font-family: var(--font-display);
   touch-action: manipulation;
-  /* Prevent address-bar-induced jump on mobile */
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
 }
 
 /* CRT Screen Simulation Container */
@@ -62,9 +53,9 @@ html, body {
   position: fixed;
   top: 0;
   left: 0;
-  width: 100%;
   width: 100vw;
-  height: 100%;
+  /* dvh: true visible height excluding browser chrome on mobile */
+  height: 100vh;
   height: 100dvh;
   overflow: hidden;
   background: radial-gradient(circle at center, #182822 0%, #0c1411 60%, #060908 100%);
@@ -82,12 +73,18 @@ html, body {
   width: 100%;
   height: 100%;
   z-index: 1;
+  /* Own compositing layer — prevents WebGL flicker with CSS overlays */
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 #canvas-container canvas {
   width: 100% !important;
   height: 100% !important;
   outline: none;
+  display: block;
 }
 
 /* CRT Scanlines Overlay */
@@ -105,6 +102,9 @@ html, body {
   );
   background-size: 100% 4px;
   box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.8), inset 0 0 40px rgba(0,0,0,0.9);
+  /* Separate compositing layer so it doesn't trigger canvas repaint */
+  will-change: opacity;
+  isolation: isolate;
 }
 
 .crt-overlay::after {

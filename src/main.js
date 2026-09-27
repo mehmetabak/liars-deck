@@ -1124,11 +1124,16 @@ class AppController {
       }
       this.renderStagingRoom();
     } else if (statusObj.status === 'LOBBY_JOINED') {
-      this.localSeatIndex = statusObj.assignedSeat;
+      // CRITICAL: seatIndex key must match what p2pNetwork sends
+      this.localSeatIndex = statusObj.seatIndex ?? statusObj.assignedSeat ?? this.network.mySeatIndex ?? 1;
       this.renderStagingRoom();
       this.showStagingToast(`ODAYA KATILDINIZ! (Koltuk #${this.localSeatIndex + 1})`);
     } else if (statusObj.status === 'GAME_STARTED') {
       this.closeStagingModal();
+      // Safety: ensure localSeatIndex is correct from network before reading hands
+      if (!this.network.isHost) {
+        this.localSeatIndex = this.network.mySeatIndex ?? this.localSeatIndex;
+      }
       // Client: sync engine from host's serialized state (includes hand cards for this seat)
       if (statusObj.state) {
         const state = statusObj.state;
