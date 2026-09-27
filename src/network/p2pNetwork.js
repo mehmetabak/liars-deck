@@ -30,28 +30,16 @@ export class P2PNetwork {
       { seat: 3, type: 'BOT', id: 'bot_3', name: 'Bot Mert (Dengesiz)', botType: 'WILDCARD' },
     ];
 
-    // Multi-protocol ICE config: Google STUN + Twilio STUN + OpenRelay TURN (UDP & TCP)
+    // Clean multi-protocol ICE config: Fast Google STUN + OpenRelay TURN fallback
     this.iceConfig = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:stun2.l.google.com:19302' },
-        { urls: 'stun:stun3.l.google.com:19302' },
-        { urls: 'stun:stun4.l.google.com:19302' },
         { urls: 'stun:global.stun.twilio.com:3478' },
         { urls: 'stun:openrelay.metered.ca:80' },
         {
           urls: 'turn:openrelay.metered.ca:80',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
-        {
-          urls: 'turn:openrelay.metered.ca:80?transport=tcp',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
-        {
-          urls: 'turn:openrelay.metered.ca:443',
           username: 'openrelayproject',
           credential: 'openrelayproject',
         },
@@ -143,50 +131,42 @@ export class P2PNetwork {
 
   // Handle incoming connection from a friend
   handleIncomingClient(conn) {
-    this.connections.set(conn.peer, conn);
-
-    // CRITICAL: Attach data listener immediately so early JOIN_REQUEST is never lost!
-    conn.on('data', (data) => {
-      this.handleClientMessage(conn.peer, data);
-    });
-
     conn.on('open', () => {
-      console.log('[P2P] Host DataChannel open with client:', conn.peer);
       this.connections.set(conn.peer, conn);
-    });
 
-    conn.on('close', () => {
-      const seat = this.peerSeatMap.get(conn.peer);
-      this.connections.delete(conn.peer);
-      this.peerSeatMap.delete(conn.peer);
+      conn.on('data', (data) => {
+        this.handleClientMessage(conn.peer, data);
+      });
 
-      if (seat !== undefined && this.roomSlots[seat]) {
-        const playerName = this.roomSlots[seat].name;
-        if (!this.isGameRunning) {
-          this.roomSlots[seat] = { seat, type: 'EMPTY', id: null, name: 'Boş Koltuk', botType: null };
-          this.broadcastLobbyUpdate();
-          if (this.onStatus) {
-            this.onStatus({
-              status: 'LOBBY_UPDATE',
-              roomSlots: this.roomSlots,
-              startingLives: this.startingLives,
-              message: `${playerName} odadan ayrıldı.`,
-            });
-          }
-        } else {
-          if (this.engine && this.engine.players && this.engine.players[seat]) {
-            const p = this.engine.players[seat];
-            p.isBot = true;
-            p.botType = 'BALANCED';
-            p.name = `${p.name} (Bot Devraldı)`;
-            this.broadcastState();
+      conn.on('close', () => {
+        const seat = this.peerSeatMap.get(conn.peer);
+        this.connections.delete(conn.peer);
+        this.peerSeatMap.delete(conn.peer);
+
+        if (seat !== undefined && this.roomSlots[seat]) {
+          const playerName = this.roomSlots[seat].name;
+          if (!this.isGameRunning) {
+            this.roomSlots[seat] = { seat, type: 'EMPTY', id: null, name: 'Boş Koltuk', botType: null };
+            this.broadcastLobbyUpdate();
+            if (this.onStatus) {
+              this.onStatus({
+                status: 'LOBBY_UPDATE',
+                roomSlots: this.roomSlots,
+                startingLives: this.startingLives,
+                message: `${playerName} odadan ayrıldı.`,
+              });
+            }
+          } else {
+            if (this.engine && this.engine.players && this.engine.players[seat]) {
+              const p = this.engine.players[seat];
+              p.isBot = true;
+              p.botType = 'BALANCED';
+              p.name = `${p.name} (Bot Devraldı)`;
+              this.broadcastState();
+            }
           }
         }
-      }
-    });
-
-    conn.on('error', (err) => {
-      console.warn('[P2P] Incoming connection error from', conn.peer, err);
+      });
     });
   }
 
@@ -195,46 +175,12 @@ export class P2PNetwork {
     return new Promise((resolve, reject) => {
       this.isHost = false;
       this.isGameRunning = false;
-      this._manualLeave = false;
-      this._joinAccepted = false;
       this.localPlayerName = playerName || 'Misafir';
       const cleanCode = targetRoomCode.trim().toUpperCase();
       this.displayRoomCode = cleanCode;
       this.peerRoomId = `ld_bluff_${cleanCode.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
 
-      // Reset client staging slots so stale host slots are never shown
-      this.roomSlots = [];
-      this.mySeatIndex = -1;
-
       if (this.peer) this.peer.destroy();
-
-      let isSettled = false;
-      let joinRetryTimer = null;
-
-      const cleanupAndReject = (err) => {
-        if (isSettled) return;
-        isSettled = true;
-        if (joinRetryTimer) clearInterval(joinRetryTimer);
-        if (connectionTimeout) clearTimeout(connectionTimeout);
-        reject(err);
-      };
-
-      const cleanupAndResolve = (result) => {
-        if (isSettled) return;
-        isSettled = true;
-        if (joinRetryTimer) clearInterval(joinRetryTimer);
-        if (connectionTimeout) clearTimeout(connectionTimeout);
-        resolve(result);
-      };
-
-      // 10-second overall timeout to give WebRTC ICE negotiation ample time
-      const connectionTimeout = setTimeout(() => {
-        if (!this._joinAccepted) {
-          const timeoutErr = new Error(`Oda (#${cleanCode}) yanıt vermedi. Masa sahibinin oyunda ve kodun doğru olduğundan emin olun.`);
-          if (this.onStatus) this.onStatus({ status: 'ERROR', error: timeoutErr.message });
-          cleanupAndReject(timeoutErr);
-        }
-      }, 10000);
 
       this.peer = new Peer({
         debug: 1,
@@ -245,63 +191,26 @@ export class P2PNetwork {
         console.log('[P2P] Client peer opened, connecting to host:', this.peerRoomId);
         const conn = this.peer.connect(this.peerRoomId, {
           reliable: true,
-          serialization: 'json',
         });
 
         this.hostConnection = conn;
 
-        // Register data listener immediately so no incoming messages are missed
-        conn.on('data', (data) => {
-          if (typeof data === 'string') {
-            try { data = JSON.parse(data); } catch (e) {}
-          }
-          if (data && data.type === 'JOIN_ACCEPTED') {
-            this._joinAccepted = true;
-            if (joinRetryTimer) clearInterval(joinRetryTimer);
-            this.handleHostMessage(data);
-            cleanupAndResolve({
-              seatIndex: data.seatIndex,
-              roomCode: cleanCode,
-              roomSlots: data.roomSlots,
-              startingLives: data.startingLives,
-            });
-            return;
-          } else if (data && data.type === 'JOIN_REJECTED') {
-            const rejectErr = new Error(data.reason || 'Odaya katılım reddedildi.');
-            if (this.onStatus) this.onStatus({ status: 'ERROR', error: rejectErr.message });
-            cleanupAndReject(rejectErr);
-            return;
-          }
-          this.handleHostMessage(data);
-        });
-
-        const sendJoinRequest = () => {
-          if (this._joinAccepted || !this.hostConnection || this.hostConnection.destroyed) return;
-          console.log('[P2P] Sending JOIN_REQUEST to host...');
-          try {
-            conn.send({
-              type: 'JOIN_REQUEST',
-              playerId: this.localPlayerId,
-              playerName: this.localPlayerName,
-            });
-          } catch (e) {
-            console.warn('[P2P] Failed to send JOIN_REQUEST:', e);
-          }
-        };
-
         conn.on('open', () => {
           console.log('[P2P] DataChannel open with host!');
-          sendJoinRequest();
-          // Retry JOIN_REQUEST every 1.5s until JOIN_ACCEPTED is received
-          joinRetryTimer = setInterval(sendJoinRequest, 1500);
+          conn.send({
+            type: 'JOIN_REQUEST',
+            playerId: this.localPlayerId,
+            playerName: this.localPlayerName,
+          });
+        });
+
+        conn.on('data', (data) => {
+          this.handleHostMessage(data);
         });
 
         conn.on('close', () => {
           console.log('[P2P] Host connection closed.');
-          if (joinRetryTimer) clearInterval(joinRetryTimer);
-          if (!this._joinAccepted) {
-            cleanupAndReject(new Error(`Masa sahibiyle bağlantı kurulamadı (#${cleanCode}).`));
-          } else if (!this._manualLeave) {
+          if (!this._manualLeave) {
             this.attemptHostReconnect();
           } else {
             if (this.onStatus) this.onStatus({ status: 'HOST_DISCONNECTED', message: 'Odadan ayrıldınız.' });
@@ -310,20 +219,19 @@ export class P2PNetwork {
 
         conn.on('error', (err) => {
           console.warn('[P2P] Host conn error:', err);
-          if (!this._joinAccepted) {
-            cleanupAndReject(new Error(`Masa bağlantı hatası: ${err.message || 'Bilinmeyen hata'}`));
-          }
         });
+
+        resolve(cleanCode);
       });
 
       this.peer.on('error', (err) => {
         console.warn('[P2P] Client peer error:', err);
         let msg = err.message;
         if (err.type === 'peer-unavailable') {
-          msg = `Oda bulunamadı (#${cleanCode}). Masa sahibinin odayı kurduğundan ve kodun doğru olduğundan emin olun.`;
+          msg = `Oda bulunamadı (${cleanCode}). Masa sahibinin odayı kurduğundan emin olun.`;
         }
         if (this.onStatus) this.onStatus({ status: 'ERROR', error: msg });
-        cleanupAndReject(new Error(msg));
+        reject(new Error(msg));
       });
     });
   }

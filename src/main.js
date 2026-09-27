@@ -380,8 +380,7 @@ class AppController {
       }
       this.clearSession();
       this.updateSavedSessionUI(null);
-      this.dom.btnJoinRoom.disabled = true;
-      this.dom.lobbyStatusMsg.textContent = `Odaya bağlanılıyor (#${code.toUpperCase()})...`;
+      this.dom.lobbyStatusMsg.textContent = 'Odaya bağlanılıyor...';
       try {
         await this.network.joinRoom(code, name);
         this.dom.modalLobby.style.display = 'none';
@@ -389,8 +388,6 @@ class AppController {
         this.renderStagingRoom();
       } catch (err) {
         this.dom.lobbyStatusMsg.textContent = 'Bağlantı hatası: ' + err.message;
-      } finally {
-        this.dom.btnJoinRoom.disabled = false;
       }
     });
 
@@ -701,44 +698,37 @@ class AppController {
   async checkAndResumeSession(roomParam) {
     const session = this.loadSession();
 
-    // 1. URL has ?room=CODE
+    // 1. Session exists and matches or has room
+    if (session && session.roomCode && (!roomParam || session.roomCode.toUpperCase() === roomParam.toUpperCase())) {
+      console.log('[Session] Resuming session:', session);
+      if (this.dom.inputPlayerName && session.playerName) {
+        this.dom.inputPlayerName.value = session.playerName;
+      }
+      if (this.dom.inputRoomCode) {
+        this.dom.inputRoomCode.value = session.roomCode.toUpperCase();
+      }
+      this.updateSavedSessionUI(session);
+      await this.resumeActiveSession(session);
+      return;
+    }
+
+    // 2. No session, but URL has ?room=CODE
     if (roomParam) {
       const cleanParam = roomParam.trim().toUpperCase();
       if (this.dom.inputRoomCode) {
         this.dom.inputRoomCode.value = cleanParam;
       }
-
-      // If we have an active session for THIS EXACT room, automatically reconnect
-      if (session && session.roomCode && session.roomCode.toUpperCase() === cleanParam) {
-        console.log('[Session] Auto-reconnecting to matching room in URL:', cleanParam);
-        if (this.dom.inputPlayerName && session.playerName) {
-          this.dom.inputPlayerName.value = session.playerName;
-        }
-        this.updateSavedSessionUI(session);
-        await this.resumeActiveSession(session);
-        return;
-      }
-
-      // Otherwise, open lobby with the room code pre-filled for user to click KATIL
       this.openLobbyModal();
-      this.updateSavedSessionUI(session);
+      this.updateSavedSessionUI(null);
       if (this.dom.lobbyStatusMsg) {
         this.dom.lobbyStatusMsg.textContent = `Davet bağlantısı: Oda #${cleanParam}. Katıl'a basarak oyuna girin!`;
       }
       return;
     }
 
-    // 2. Normal load without room parameter:
-    // Open Lobby and display previous room button if available, but DO NOT auto-create a room!
+    // 3. Normal fresh start
     this.openLobbyModal();
-    if (session && session.roomCode) {
-      if (this.dom.inputPlayerName && session.playerName) {
-        this.dom.inputPlayerName.value = session.playerName;
-      }
-      this.updateSavedSessionUI(session);
-    } else {
-      this.updateSavedSessionUI(null);
-    }
+    this.updateSavedSessionUI(null);
   }
 
   async resumeActiveSession(session) {
