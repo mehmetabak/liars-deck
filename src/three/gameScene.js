@@ -187,8 +187,9 @@ export class GameScene {
     ctx.font = 'bold 20px "Courier New", monospace';
     ctx.fillText("HIGH ROLLER RUSSIAN BLUFF", 512, 565);
 
-    // 6. 4 Player Bet Box Zones
+    // 6. 4 Player Bet Box Zones with Distinct Casino Medallions
     const seatAngles = [Math.PI / 2, Math.PI, -Math.PI / 2, 0];
+    const seatBadgeColors = ['#ffd32a', '#4bcffa', '#2ed573', '#e056fd'];
     seatAngles.forEach((ang, idx) => {
       ctx.save();
       ctx.translate(512, 512);
@@ -197,9 +198,22 @@ export class GameScene {
       ctx.lineWidth = 3;
       ctx.strokeRect(-80, 275, 160, 95);
 
+      // Distinct Casino Badge Chip with Seat Number
+      ctx.fillStyle = seatBadgeColors[idx];
+      ctx.beginPath();
+      ctx.arc(0, 275, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#0a100d';
+      ctx.font = '900 16px "Outfit", sans-serif';
+      ctx.fillText(`#${idx + 1}`, 0, 276);
+
       ctx.fillStyle = '#ffeaa7';
-      ctx.font = 'bold 18px "Courier New", monospace';
-      ctx.fillText(`SEAT ${idx + 1}`, 0, 325);
+      ctx.font = 'bold 16px "Courier New", monospace';
+      ctx.fillText(`KOLTUK ${idx + 1}`, 0, 325);
       ctx.restore();
     });
 

@@ -6,6 +6,7 @@ import { P2PNetwork } from './network/p2pNetwork.js';
 import { securityGate } from './auth/securityGate.js';
 import { soundEngine } from './audio/soundEngine.js';
 import { ICONS } from './ui/icons.js';
+import { getAvatarForPlayer, renderAvatarHTML, SEAT_COLORS } from './ui/avatars.js';
 
 class AppController {
   constructor() {
@@ -108,6 +109,20 @@ class AppController {
       btnSaveMasterPass: document.getElementById('btn-save-master-pass'),
       btnCloseSettings: document.getElementById('btn-close-settings'),
       btnLockGame: document.getElementById('btn-lock-game'),
+
+      // Victory & Game Over Showcase
+      modalVictory: document.getElementById('modal-victory'),
+      victoryWinnerAvatar: document.getElementById('victory-winner-avatar'),
+      victoryWinnerBadge: document.getElementById('victory-winner-badge'),
+      victoryWinnerName: document.getElementById('victory-winner-name'),
+      victoryStatRounds: document.getElementById('victory-stat-rounds'),
+      victoryStatShots: document.getElementById('victory-stat-shots'),
+      victoryStatLives: document.getElementById('victory-stat-lives'),
+      victoryHostControls: document.getElementById('victory-host-controls'),
+      victoryGuestControls: document.getElementById('victory-guest-controls'),
+      btnVictoryRematch: document.getElementById('btn-victory-rematch'),
+      btnVictoryLobby: document.getElementById('btn-victory-lobby'),
+      btnVictoryGuestLobby: document.getElementById('btn-victory-guest-lobby'),
     };
 
     this.init();
@@ -506,6 +521,44 @@ class AppController {
         seatIndex: this.engine.pendingShooterIndex,
       });
     });
+
+    // Victory Screen Actions
+    if (this.dom.btnVictoryRematch) {
+      this.dom.btnVictoryRematch.addEventListener('click', () => {
+        soundEngine.playClick();
+        if (this.network.isHost) {
+          if (this.network.displayRoomCode) {
+            const playerList = this.network.startGame();
+            if (playerList) {
+              if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
+              this.showBanner('YENİ OYUN BAŞLADI!', 'Kozlar yeniden dağıtıldı.', 'turn');
+              soundEngine.playVictory();
+              this.updateHandUI(true);
+            }
+          } else {
+            if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
+            this.startSoloGame();
+          }
+        }
+      });
+    }
+
+    const returnToLobbyFromVictory = () => {
+      soundEngine.playClick();
+      if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
+      this.clearSession();
+      this.clearRoomUrl();
+      this.network.leaveRoom();
+      this.closeStagingModal();
+      this.openLobbyModal();
+    };
+
+    if (this.dom.btnVictoryLobby) {
+      this.dom.btnVictoryLobby.addEventListener('click', returnToLobbyFromVictory);
+    }
+    if (this.dom.btnVictoryGuestLobby) {
+      this.dom.btnVictoryGuestLobby.addEventListener('click', returnToLobbyFromVictory);
+    }
   }
 
   openSecurityModal() {
@@ -684,18 +737,24 @@ class AppController {
     this.dom.rouletteModalOdds.textContent = `RİSK: ${this.engine.getChamberOdds()}`;
     this.updateChamberDots();
 
-    // 3. Seats HUD (Adaptive for 1 Can or 2 Can starting lives)
+    // 3. Seats HUD (Adaptive for 1 Can or 2 Can starting lives with Character Avatars)
     const startingLives = this.engine.startingLives || data.startingLives || 2;
     this.engine.players.forEach((p) => {
       const seatCard = document.getElementById(`seat-card-${p.seat}`);
       const seatName = document.getElementById(`seat-name-${p.seat}`);
       const seatStatus = document.getElementById(`seat-status-${p.seat}`);
+      const ppSlot = document.getElementById(`seat-pp-slot-${p.seat}`);
       const life1 = document.getElementById(`seat-${p.seat}-life-1`);
       const life2 = document.getElementById(`seat-${p.seat}-life-2`);
 
       if (seatCard && seatName && seatStatus) {
         seatName.textContent = p.name + (p.seat === this.localSeatIndex ? ' (SEN)' : '');
         seatStatus.textContent = p.isDead ? 'ELENDİ 💀' : `${p.hand.length} Kart`;
+
+        if (ppSlot) {
+          const avatar = getAvatarForPlayer(p, p.seat);
+          ppSlot.innerHTML = renderAvatarHTML(avatar, p.seat, 36, true);
+        }
 
         seatCard.classList.toggle('active-turn', this.engine.currentTurnIndex === p.seat && !p.isDead);
         seatCard.classList.toggle('dead', p.isDead);
@@ -972,12 +1031,49 @@ class AppController {
   handleGameOver(winner) {
     soundEngine.playVictory();
     confetti({
-      particleCount: 150,
-      spread: 90,
-      origin: { y: 0.6 }
+      particleCount: 180,
+      spread: 100,
+      origin: { y: 0.55 }
     });
 
     this.showBanner('🏆 ŞAMPİYON!', `${winner.name} MASADAKİ HERKESİ ELETEREK KAZANDI!`, 'truth');
+
+    const winnerSeat = Number(winner.seat !== undefined ? winner.seat : winner.seatIndex) || 0;
+    const avatar = getAvatarForPlayer(winner, winnerSeat);
+    const isMe = (winnerSeat === this.localSeatIndex);
+
+    if (this.dom.victoryWinnerAvatar) {
+      this.dom.victoryWinnerAvatar.innerHTML = renderAvatarHTML(avatar, winnerSeat, 76, true);
+    }
+    if (this.dom.victoryWinnerBadge) {
+      this.dom.victoryWinnerBadge.textContent = `#${winnerSeat + 1} ${isMe ? 'ŞAMPİYON (SEN)' : 'ŞAMPİYON'}`;
+      this.dom.victoryWinnerBadge.style.background = SEAT_COLORS[winnerSeat % SEAT_COLORS.length].border;
+    }
+    if (this.dom.victoryWinnerName) {
+      this.dom.victoryWinnerName.textContent = winner.name;
+    }
+    if (this.dom.victoryStatRounds) {
+      this.dom.victoryStatRounds.textContent = this.engine.roundNumber || 1;
+    }
+    if (this.dom.victoryStatShots) {
+      this.dom.victoryStatShots.textContent = this.engine.shotsFired || 0;
+    }
+    if (this.dom.victoryStatLives) {
+      this.dom.victoryStatLives.textContent = `${winner.lives || 1} CAN`;
+    }
+
+    const isHost = this.network.isHost;
+    if (this.dom.victoryHostControls && this.dom.victoryGuestControls) {
+      this.dom.victoryHostControls.style.display = isHost ? 'flex' : 'none';
+      this.dom.victoryGuestControls.style.display = isHost ? 'none' : 'flex';
+    }
+
+    // Give 1.5s for the banner & table reaction, then pop up the victory showcase modal
+    setTimeout(() => {
+      if (this.dom.modalVictory) {
+        this.dom.modalVictory.style.display = 'flex';
+      }
+    }, 1500);
   }
 
   // Reliable Bot Turn Execution (Host-only to prevent duplicate decisions)
@@ -1155,28 +1251,31 @@ class AppController {
 
       if (slot.type === 'HOST') {
         card.classList.add('type-host');
+        const avatar = getAvatarForPlayer(slot, index);
         card.innerHTML = `
           <div class="seat-top-row">
-            <span class="seat-num">MASA #${index + 1}</span>
+            <span class="seat-num" style="color: ${SEAT_COLORS[index].border};">KOLTUK #${index + 1}</span>
             <span class="seat-role-pill host">${ICONS.CROWN} KURUCU</span>
           </div>
-          <div class="seat-avatar host-avatar">${ICONS.USER}</div>
+          <div class="seat-avatar host-avatar">${renderAvatarHTML(avatar, index, 48, false)}</div>
           <div class="seat-player-name">${slot.name} ${isMe ? '(SEN)' : ''}</div>
           <div class="seat-status-tag online">HAZIR</div>
         `;
       } else if (slot.type === 'PLAYER') {
         card.classList.add('type-player');
+        const avatar = getAvatarForPlayer(slot, index);
         card.innerHTML = `
           <div class="seat-top-row">
-            <span class="seat-num">KOLTUK #${index + 1}</span>
+            <span class="seat-num" style="color: ${SEAT_COLORS[index].border};">KOLTUK #${index + 1}</span>
             <span class="seat-role-pill player">${ICONS.USER} OYUNCU</span>
           </div>
-          <div class="seat-avatar player-avatar">${ICONS.USER}</div>
+          <div class="seat-avatar player-avatar">${renderAvatarHTML(avatar, index, 48, false)}</div>
           <div class="seat-player-name">${slot.name} ${isMe ? '(SEN)' : ''}</div>
           <div class="seat-status-tag online">BAĞLANDI</div>
         `;
       } else if (slot.type === 'BOT') {
         card.classList.add('type-bot');
+        const avatar = getAvatarForPlayer(slot, index);
         const personality = botPersonalities[slot.botType] || 'Yapay Zeka';
         let botActionsHtml = '';
         if (isHost) {
@@ -1186,10 +1285,10 @@ class AppController {
         }
         card.innerHTML = `
           <div class="seat-top-row">
-            <span class="seat-num">KOLTUK #${index + 1}</span>
+            <span class="seat-num" style="color: ${SEAT_COLORS[index].border};">KOLTUK #${index + 1}</span>
             <span class="seat-role-pill bot">${ICONS.BOT} YAPAY ZEKA</span>
           </div>
-          <div class="seat-avatar bot-avatar">${ICONS.BOT}</div>
+          <div class="seat-avatar bot-avatar">${renderAvatarHTML(avatar, index, 48, false)}</div>
           <div class="seat-player-name">${slot.name}</div>
           <div class="seat-bot-desc">${personality}</div>
           ${botActionsHtml}
@@ -1279,6 +1378,7 @@ class AppController {
       this.showStagingToast(`ODAYA KATILDINIZ! (Koltuk #${this.localSeatIndex + 1})`);
     } else if (statusObj.status === 'GAME_STARTED') {
       this.closeStagingModal();
+      if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
 
       if (!this.network.isHost) {
         // Sadece misafir/client, host'tan gelen (gizlenmiş) state'e göre senkron olur.

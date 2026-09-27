@@ -48,40 +48,60 @@
 
     <!-- 4 Players Seat HUD -->
     <section class="seats-container">
-      <!-- Seat 0: You (South) -->
+      <!-- Seat 0: (South) -->
       <div id="seat-card-0" class="seat-card">
-        <div id="seat-name-0" class="seat-name">SEN</div>
-        <div id="seat-status-0" class="seat-status">5 Kart</div>
+        <div class="seat-card-top-row">
+          <div id="seat-pp-slot-0" class="seat-pp-wrapper"></div>
+          <div class="seat-text-meta">
+            <div id="seat-name-0" class="seat-name">SEN</div>
+            <div id="seat-status-0" class="seat-status">5 Kart</div>
+          </div>
+        </div>
         <div class="seat-lives">
           <div id="seat-0-life-1" class="life-bullet"></div>
           <div id="seat-0-life-2" class="life-bullet"></div>
         </div>
       </div>
 
-      <!-- Seat 1: Left (West) -->
+      <!-- Seat 1: (West) -->
       <div id="seat-card-1" class="seat-card">
-        <div id="seat-name-1" class="seat-name">Bot Ali</div>
-        <div id="seat-status-1" class="seat-status">5 Kart</div>
+        <div class="seat-card-top-row">
+          <div id="seat-pp-slot-1" class="seat-pp-wrapper"></div>
+          <div class="seat-text-meta">
+            <div id="seat-name-1" class="seat-name">Bot Ali</div>
+            <div id="seat-status-1" class="seat-status">5 Kart</div>
+          </div>
+        </div>
         <div class="seat-lives">
           <div id="seat-1-life-1" class="life-bullet"></div>
           <div id="seat-1-life-2" class="life-bullet"></div>
         </div>
       </div>
 
-      <!-- Seat 2: Top (North) -->
+      <!-- Seat 2: (North) -->
       <div id="seat-card-2" class="seat-card">
-        <div id="seat-name-2" class="seat-name">Bot Zeynep</div>
-        <div id="seat-status-2" class="seat-status">5 Kart</div>
+        <div class="seat-card-top-row">
+          <div id="seat-pp-slot-2" class="seat-pp-wrapper"></div>
+          <div class="seat-text-meta">
+            <div id="seat-name-2" class="seat-name">Bot Zeynep</div>
+            <div id="seat-status-2" class="seat-status">5 Kart</div>
+          </div>
+        </div>
         <div class="seat-lives">
           <div id="seat-2-life-1" class="life-bullet"></div>
           <div id="seat-2-life-2" class="life-bullet"></div>
         </div>
       </div>
 
-      <!-- Seat 3: Right (East) -->
+      <!-- Seat 3: (East) -->
       <div id="seat-card-3" class="seat-card">
-        <div id="seat-name-3" class="seat-name">Bot Mert</div>
-        <div id="seat-status-3" class="seat-status">5 Kart</div>
+        <div class="seat-card-top-row">
+          <div id="seat-pp-slot-3" class="seat-pp-wrapper"></div>
+          <div class="seat-text-meta">
+            <div id="seat-name-3" class="seat-name">Bot Mert</div>
+            <div id="seat-status-3" class="seat-status">5 Kart</div>
+          </div>
+        </div>
         <div class="seat-lives">
           <div id="seat-3-life-1" class="life-bullet"></div>
           <div id="seat-3-life-2" class="life-bullet"></div>
@@ -430,6 +450,60 @@
         style="width: 100%; font-size: 0.85rem; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
         <span id="settings-lock-icon"></span> EKRANI KİLİTLE (ÇIKIŞ YAP)
       </button>
+    </div>
+  </div>
+
+  <!-- MODAL 5: Victory & Game Over Showcase Screen -->
+  <div id="modal-victory" class="modal-overlay" style="display: none;">
+    <div class="modal-box victory-modal-box">
+      <div class="victory-crown-badge">👑</div>
+      <div class="victory-title">ŞAMPİYON!</div>
+      <div class="victory-subtitle">RUS RULETİNDEN SAĞ ÇIKAN TEK OYUNCU</div>
+
+      <div class="victory-winner-card">
+        <div id="victory-winner-avatar" class="victory-avatar-box"></div>
+        <div class="victory-winner-details">
+          <div id="victory-winner-badge" class="victory-seat-tag">#1 ŞAMPİYON</div>
+          <div id="victory-winner-name" class="victory-winner-name">MEHMET</div>
+          <div class="victory-winner-desc">Masadaki tüm rakipleri eledi!</div>
+        </div>
+      </div>
+
+      <!-- Match Stats Summary -->
+      <div class="victory-stats-grid">
+        <div class="stat-pill">
+          <span class="stat-label">TOPLAM EL / TUR</span>
+          <span id="victory-stat-rounds" class="stat-value">1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">ATEŞLENEN KURŞUN</span>
+          <span id="victory-stat-shots" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">KALAN CAN</span>
+          <span id="victory-stat-lives" class="stat-value">2 CAN</span>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="victory-actions">
+        <div id="victory-host-controls" style="display: flex; gap: 10px; width: 100%;">
+          <button id="btn-victory-rematch" class="balatro-btn btn-play btn-glow-gold" style="flex: 2; padding: 14px; font-size: 1.05rem;">
+            🎲 YENİ OYUN BAŞLAT
+          </button>
+          <button id="btn-victory-lobby" class="balatro-btn btn-secondary" style="flex: 1; padding: 14px;">
+            🏠 LOBİYE DÖN
+          </button>
+        </div>
+        <div id="victory-guest-controls" style="display: none; width: 100%; flex-direction: column; gap: 10px;">
+          <div class="guest-waiting-box" style="padding: 12px; font-size: 0.85rem;">
+            <span class="pulsing-dot">●</span> Masa sahibinin yeni oyun başlatması bekleniyor...
+          </div>
+          <button id="btn-victory-guest-lobby" class="balatro-btn btn-secondary" style="width: 100%; padding: 14px;">
+            🏠 LOBİYE DÖN
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
