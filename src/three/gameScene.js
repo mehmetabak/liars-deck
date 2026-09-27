@@ -394,29 +394,295 @@ export class GameScene {
     this.createChipStacks();
   }
 
+  // Procedural authentic casino clay chip top/face texture
+  createChipTopTexture(def) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const cx = 128, cy = 128, R = 122;
+
+    // 1. Base outer rim in primary clay color
+    ctx.fillStyle = def.primary;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. 6 Radial Edge Spots (Crisp authentic casino inserts)
+    const numSpots = 6;
+    for (let i = 0; i < numSpots; i++) {
+      const angle = (i * Math.PI * 2) / numSpots;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+
+      // Contrast accent block
+      ctx.fillStyle = def.accent;
+      ctx.beginPath();
+      ctx.rect(-15, R - 32, 30, 34);
+      ctx.fill();
+
+      // Precision trim pinstripes
+      ctx.fillStyle = def.trim || '#ffd32a';
+      ctx.fillRect(-15, R - 32, 4, 34);
+      ctx.fillRect(11, R - 32, 4, 34);
+
+      ctx.restore();
+    }
+
+    // 3. Inner molded bead ring
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - 32, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Dashed inner gold stitch
+    ctx.strokeStyle = def.trim || '#ffd32a';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - 36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 4. Recessed Center Medallion (Inlay)
+    const inlayR = 66;
+    const grad = ctx.createRadialGradient(cx - 15, cy - 15, 10, cx, cy, inlayR);
+    grad.addColorStop(0, def.inlayStart);
+    grad.addColorStop(1, def.inlayEnd);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, inlayR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Metallic foil border ring
+    ctx.strokeStyle = '#d4af37';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(212, 175, 55, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, inlayR - 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 5. Casino Header Text
+    ctx.fillStyle = def.textColor || '#1e272e';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 11px "Outfit", "Arial Black", sans-serif';
+    ctx.fillText("LIAR'S DECK", cx, cy - 36);
+
+    // 6. Big Bold Denomination Value & Icon
+    ctx.fillStyle = def.denomColor || def.primary;
+    ctx.font = '900 30px "Outfit", "Arial Black", sans-serif';
+    ctx.fillText(def.denomText, cx, cy - 2);
+
+    // 7. Subtext
+    ctx.fillStyle = def.subColor || '#636e72';
+    ctx.font = 'bold 9px monospace';
+    ctx.fillText(def.subText, cx, cy + 30);
+
+    // 8. Outer rim bevel shadow
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R - 1, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.anisotropy = 4;
+    return texture;
+  }
+
+  // Procedural authentic casino clay chip cylindrical edge texture with stripes & knurling
+  createChipEdgeTexture(def) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+
+    // 1. Base primary color
+    ctx.fillStyle = def.primary;
+    ctx.fillRect(0, 0, 512, 64);
+
+    // 2. 6 Vertical Edge Inserts matching top face spots
+    const numSpots = 6;
+    const spotWidth = 56;
+    const step = 512 / numSpots;
+
+    for (let i = 0; i < numSpots; i++) {
+      const x = i * step + (step - spotWidth) / 2;
+
+      ctx.fillStyle = def.accent;
+      ctx.fillRect(x, 0, spotWidth, 64);
+
+      ctx.fillStyle = def.trim || '#ffd32a';
+      ctx.fillRect(x, 0, 8, 64);
+      ctx.fillRect(x + spotWidth - 8, 0, 8, 64);
+    }
+
+    // 3. Tactile knurling horizontal ridges
+    for (let y = 6; y < 64; y += 8) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.fillRect(0, y, 512, 1.5);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.fillRect(0, y + 1.5, 512, 1.5);
+    }
+
+    // Top & bottom beveled edge shadows
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fillRect(0, 0, 512, 3);
+    ctx.fillRect(0, 61, 512, 3);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.anisotropy = 4;
+    return texture;
+  }
+
+  createChipMaterials() {
+    const chipDefs = {
+      blue: {
+        primary: '#0c2461',
+        accent: '#ffffff',
+        trim: '#ffd32a',
+        inlayStart: '#ffffff',
+        inlayEnd: '#dcdde1',
+        textColor: '#0c2461',
+        denomColor: '#0984e3',
+        denomText: '♠ 100',
+        subText: 'BALATRO HIGH',
+        subColor: '#718093',
+      },
+      red: {
+        primary: '#b71540',
+        accent: '#ffffff',
+        trim: '#ffd32a',
+        inlayStart: '#ffffff',
+        inlayEnd: '#ffeaa7',
+        textColor: '#b71540',
+        denomColor: '#e84118',
+        denomText: '♥ 500',
+        subText: 'ROYAL FLUSH',
+        subColor: '#718093',
+      },
+      black: {
+        primary: '#1e272e',
+        accent: '#ff3838',
+        trim: '#ffd32a',
+        inlayStart: '#ffeaa7',
+        inlayEnd: '#d4af37',
+        textColor: '#1e272e',
+        denomColor: '#1e272e',
+        denomText: '💀 1000',
+        subText: 'RUSSIAN BLUFF',
+        subColor: '#485460',
+      },
+      gold: {
+        primary: '#d4af37',
+        accent: '#10ac84',
+        trim: '#ffffff',
+        inlayStart: '#1e272e',
+        inlayEnd: '#0b0f12',
+        textColor: '#ffd32a',
+        denomColor: '#ffd32a',
+        denomText: '👑 5000',
+        subText: 'VIP SUITE',
+        subColor: '#a4b0be',
+      },
+    };
+
+    const materials = {};
+    for (const [key, def] of Object.entries(chipDefs)) {
+      const topTex = this.createChipTopTexture(def);
+      const edgeTex = this.createChipEdgeTexture(def);
+
+      const edgeMat = new THREE.MeshStandardMaterial({
+        map: edgeTex,
+        roughness: 0.38,
+        metalness: 0.15,
+      });
+
+      const capMat = new THREE.MeshStandardMaterial({
+        map: topTex,
+        roughness: 0.30,
+        metalness: 0.20,
+      });
+
+      // Three.js CylinderGeometry materials: [side, topCap, bottomCap]
+      materials[key] = [edgeMat, capMat, capMat];
+    }
+    return materials;
+  }
+
+  // Create High-End Casino Chip Stacks sitting flush on the table racetrack
   createChipStacks() {
     const chipGroup = new THREE.Group();
-    const colors = [0xd63031, 0x0984e3, 0x2d3436, 0xf1c40f]; // Red, blue, black, gold
+    const materials = this.createChipMaterials();
+    const chipGeo = new THREE.CylinderGeometry(0.125, 0.125, 0.024, 32);
 
-    this.seatPositions.forEach((pos, seatIdx) => {
-      [-0.45, 0.45].forEach((offset, pileIdx) => {
-        const stackHeight = 3 + Math.floor(Math.random() * 4);
-        for (let h = 0; h < stackHeight; h++) {
-          const chipGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.03, 16);
-          const chipMat = new THREE.MeshStandardMaterial({
-            color: colors[(seatIdx * 2 + pileIdx + h) % colors.length],
-            roughness: 0.5,
-            metalness: 0.2,
-          });
-          const chip = new THREE.Mesh(chipGeo, chipMat);
-          const angle = this.seatAngles[seatIdx];
-          const localOffset = new THREE.Vector3(offset, 0.015 + h * 0.032, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-          chip.position.copy(pos).add(localOffset);
+    // 4 Distinct authentic piles per seat on the player's left side
+    const pileLayouts = [
+      { key: 'black', count: 9, localX: -0.56, localZ: 2.72 }, // Tall $1,000 tower
+      { key: 'red', count: 7, localX: -0.78, localZ: 2.68 },   // Mid $500 stack
+      { key: 'blue', count: 6, localX: -0.66, localZ: 2.48 },  // Low $100 stack
+      { key: 'gold', count: 4, localX: -0.36, localZ: 2.30, hasTossedBet: true }, // Active bet pile on felt
+    ];
+
+    this.seatAngles.forEach((seatAngle) => {
+      pileLayouts.forEach((pile) => {
+        const matSet = materials[pile.key];
+        const stackCount = pile.count + Math.floor(Math.random() * 2);
+
+        for (let h = 0; h < stackCount; h++) {
+          const chip = new THREE.Mesh(chipGeo, matSet);
+          // Tabletop surface is at Y = 0.00, so first chip center is at Y = 0.012
+          const chipY = 0.012 + h * 0.024;
+
+          // Tiny tactile random jitter so stacks look like real physical chips
+          const jitterX = (Math.random() - 0.5) * 0.005;
+          const jitterZ = (Math.random() - 0.5) * 0.005;
+          const rotJitter = (Math.random() - 0.5) * 0.25;
+
+          const localPos = new THREE.Vector3(
+            pile.localX + jitterX,
+            chipY,
+            pile.localZ + jitterZ
+          );
+
+          // Rotate around table center to player's seat quadrant
+          localPos.applyAxisAngle(new THREE.Vector3(0, 1, 0), seatAngle);
+
+          chip.position.copy(localPos);
+          chip.rotation.y = seatAngle + rotJitter;
           chip.castShadow = true;
+          chip.receiveShadow = true;
           chipGroup.add(chip);
+        }
+
+        // For the active bet pile, add an extra chip casually tossed next to the stack
+        if (pile.hasTossedBet) {
+          const tossedChip = new THREE.Mesh(chipGeo, matSet);
+          const tossedY = 0.012;
+          const localTossed = new THREE.Vector3(
+            pile.localX + 0.16,
+            tossedY,
+            pile.localZ - 0.08
+          ).applyAxisAngle(new THREE.Vector3(0, 1, 0), seatAngle);
+
+          tossedChip.position.copy(localTossed);
+          tossedChip.rotation.y = seatAngle + Math.random() * Math.PI;
+          // Very slight tilt on felt
+          tossedChip.rotation.z = (Math.random() - 0.5) * 0.04;
+          tossedChip.castShadow = true;
+          tossedChip.receiveShadow = true;
+          chipGroup.add(tossedChip);
         }
       });
     });
+
     this.scene.add(chipGroup);
   }
 
