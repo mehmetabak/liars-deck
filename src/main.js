@@ -450,17 +450,18 @@ class AppController {
       const myPlayer = this.engine.players[this.localSeatIndex];
       const playedCards = myPlayer?.hand ? myPlayer.hand.filter(c => ids.includes(c.id)) : [];
 
-      // Optimistic local update: remove played cards from our hand immediately
-      // so the UI is responsive and REMOTE_STATE preserve logic doesn't restore them
-      if (myPlayer && myPlayer.hand) {
-        myPlayer.hand = myPlayer.hand.filter(c => !ids.includes(c.id));
-      }
-
       this.scene.addPlayedCardsToTable(playedCards, this.localSeatIndex);
+
+      // CRITICAL FIX: Send action FIRST so host engine can read cards from player hand!
       this.network.sendAction('PLAY_CARDS', {
         seatIndex: this.localSeatIndex,
         cardIds: ids,
       });
+
+      // Optimistic local update for client UI only (Host's engine already removed them in playCards)
+      if (!this.network.isHost && myPlayer && myPlayer.hand) {
+        myPlayer.hand = myPlayer.hand.filter(c => !ids.includes(c.id));
+      }
 
       setTimeout(() => {
         this.updateHandUI(false);
@@ -1140,24 +1141,30 @@ class AppController {
 
       if (!this.network.isHost) {
         // Sadece misafir/client, host'tan gelen (gizlenmiş) state'e göre senkron olur.
-        this.localSeatIndex = this.network.mySeatIndex ?? this.localSeatIndex;
+        const assignedSeat = statusObj.seatIndex ?? statusObj.state?.yourSeat ?? this.network.mySeatIndex;
+        if (assignedSeat !== undefined) {
+          this.localSeatIndex = Number(assignedSeat);
+          this.network.mySeatIndex = this.localSeatIndex;
+        }
 
         if (statusObj.state) {
           const state = statusObj.state;
           this.engine.players = state.players.map(p => {
+            const pSeat = Number(p.seat !== undefined ? p.seat : p.seatIndex);
+            const isMe = pSeat === this.localSeatIndex;
             let hand;
-            if (p.seat === this.localSeatIndex) {
+            if (isMe) {
               hand = (p.hand && p.hand.length > 0)
                 ? p.hand
-                : (this.engine.players[p.seat]?.hand || []);
+                : (this.engine.players.find(ep => ep.seat === pSeat)?.hand || []);
             } else {
               hand = Array.from({ length: p.cardCount || 0 }, (_, i) => ({
-                rank: '?', suit: '?', id: `hidden_${p.seat}_${i}`,
+                rank: '?', suit: '?', id: `hidden_${pSeat}_${i}`,
               }));
             }
             return {
               id: p.id, name: p.name, isBot: p.isBot,
-              seat: p.seat, hand,
+              seat: pSeat, hand,
               lives: p.lives ?? (statusObj.startingLives || 2),
               isDead: p.isDead || false,
             };
@@ -1199,32 +1206,38 @@ class AppController {
       const state = statusObj.state;
       if (!state) return;
 
+      if (state.yourSeat !== undefined) {
+        this.localSeatIndex = Number(state.yourSeat);
+        if (this.network) this.network.mySeatIndex = this.localSeatIndex;
+      }
+
       // Reset action tracker on new round so first action of new round shows on table
       if (state.isNewRound) {
         this.lastProcessedActionKey = null;
       }
 
       // Synchronize client game engine
-      // CRITICAL: For the local player's seat, host sends hand:[] (to keep cards secret).
-      // We must PRESERVE the existing local hand rather than overwriting with [].
-      // Only use host-provided hand if it's non-empty (i.e., on initial deal).
+      // CRITICAL: Ensure local player preserves cards if host doesn't send them,
+      // and accurately sets opponents as hidden.
       this.engine.players = state.players.map(p => {
+        const pSeat = Number(p.seat !== undefined ? p.seat : p.seatIndex);
+        const isMe = pSeat === this.localSeatIndex;
         let hand;
-        if (p.seat === this.localSeatIndex) {
-          // Keep our own cards unless host explicitly sends them (non-empty)
-          const existingHand = this.engine.players.find(ep => ep.seat === p.seat)?.hand || [];
+        if (isMe) {
+          // If host sent our hand with cards, use them. Otherwise keep existing local hand.
+          const existingHand = this.engine.players.find(ep => ep.seat === pSeat)?.hand || [];
           hand = (p.hand && p.hand.length > 0) ? p.hand : existingHand;
         } else {
           // Opponents: show card-back placeholders with correct count
           hand = Array.from({ length: p.cardCount || 0 }, (_, i) => ({
-            rank: '?', suit: '?', id: `hidden_${p.seat}_${i}`,
+            rank: '?', suit: '?', id: `hidden_${pSeat}_${i}`,
           }));
         }
         return {
           id: p.id,
           name: p.name,
           isBot: p.isBot,
-          seat: p.seat,
+          seat: pSeat,
           hand,
           lives: p.lives,
           isDead: p.isDead,
@@ -1236,6 +1249,7 @@ class AppController {
       this.engine.phase = state.phase;
       this.engine.pendingShooterIndex = state.pendingShooterIndex;
       this.engine.startingLives = state.startingLives;
+      this.engine.lastPlayedAction = state.lastAction || null;
 
       // If an opponent played cards, show them being tossed onto table
       // Use a stable string key instead of object reference for comparison

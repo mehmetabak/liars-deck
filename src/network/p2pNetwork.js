@@ -286,12 +286,16 @@ export class P2PNetwork {
       }
     } else if (msg.type === 'GAME_STARTED') {
       this.isGameRunning = true;
+      if (msg.seatIndex !== undefined) {
+        this.mySeatIndex = msg.seatIndex;
+      }
       this.startingLives = msg.startingLives || 2;
       if (this.onStatus) {
         this.onStatus({
           status: 'GAME_STARTED',
           playerList: msg.playerList,
           startingLives: this.startingLives,
+          seatIndex: this.mySeatIndex,
           state: msg.state,
         });
       }
@@ -429,6 +433,7 @@ export class P2PNetwork {
           type: 'GAME_STARTED',
           playerList: playerList,
           startingLives: this.startingLives,
+          seatIndex: seat,
           state: this.serializeState(seat, { isNewRound: true }),
         });
       }
@@ -526,6 +531,7 @@ export class P2PNetwork {
     }));
 
     return {
+      yourSeat: targetSeat,
       players: (this.engine.players || []).map((p, idx) => {
         // p.seat ya da p.seatIndex fark etmeksizin doğru index'i al
         const pSeat = Number(p.seat !== undefined ? p.seat : (p.seatIndex !== undefined ? p.seatIndex : idx));

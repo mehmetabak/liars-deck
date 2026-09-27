@@ -81,11 +81,11 @@ export class GameEngine {
     let deck = [];
 
     // 6 Aces, 6 Kings, 6 Queens, 2 Jokers
-    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.ACE, suit: SUITS[i % 4], isJoker: false, id: `A_${i}` });
-    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.KING, suit: SUITS[i % 4], isJoker: false, id: `K_${i}` });
-    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.QUEEN, suit: SUITS[i % 4], isJoker: false, id: `Q_${i}` });
-    deck.push({ rank: RANKS.JOKER, suit: '★', isJoker: true, id: 'J_1' });
-    deck.push({ rank: RANKS.JOKER, suit: '★', isJoker: true, id: 'J_2' });
+    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.ACE, suit: SUITS[i % 4], isJoker: false, id: `r${this.roundNumber}_A_${i}` });
+    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.KING, suit: SUITS[i % 4], isJoker: false, id: `r${this.roundNumber}_K_${i}` });
+    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.QUEEN, suit: SUITS[i % 4], isJoker: false, id: `r${this.roundNumber}_Q_${i}` });
+    deck.push({ rank: RANKS.JOKER, suit: '★', isJoker: true, id: `r${this.roundNumber}_J_1` });
+    deck.push({ rank: RANKS.JOKER, suit: '★', isJoker: true, id: `r${this.roundNumber}_J_2` });
 
     // Shuffle deck
     for (let i = deck.length - 1; i > 0; i--) {
