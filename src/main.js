@@ -142,6 +142,7 @@ class AppController {
     // 4. Setup Custom Vector Icons & CRT State
     this.setupIcons();
     this.initCrtState();
+    this.initSeatCards();
 
     // 5. Bind UI Events
     this.bindEvents();
@@ -720,6 +721,43 @@ class AppController {
     this.updateHandUI(true);
   }
 
+  initSeatCards() {
+    const defaultRoster = [
+      { name: 'Masa Sahibi', isBot: false },
+      { name: 'Bot Ali', isBot: true, botType: 'GAMBLER' },
+      { name: 'Bot Zeynep', isBot: true, botType: 'ANALYST' },
+      { name: 'Bot Mert', isBot: true, botType: 'WILDCARD' },
+    ];
+    for (let i = 0; i < 4; i++) {
+      const seatName = document.getElementById(`seat-name-${i}`);
+      const seatStatus = document.getElementById(`seat-status-${i}`);
+      const ppSlot = document.getElementById(`seat-pp-slot-${i}`);
+      const isMe = (i === this.localSeatIndex);
+      const playerDef = (this.engine.players && this.engine.players[i])
+        ? this.engine.players[i]
+        : defaultRoster[i];
+
+      if (ppSlot) {
+        const avatar = getAvatarForPlayer(playerDef, i);
+        ppSlot.innerHTML = renderAvatarHTML(avatar, i, 36, true);
+      }
+      if (seatName) {
+        let displayName = playerDef.name || defaultRoster[i].name;
+        if (i === 0 && !isMe && !playerDef.name) displayName = 'Masa Sahibi';
+        seatName.textContent = `#${i + 1} ${displayName}${isMe ? ' (SEN)' : ''}`;
+      }
+      if (seatStatus) {
+        if (playerDef.isDead) {
+          seatStatus.textContent = 'ELENDİ 💀';
+        } else if (playerDef.hand) {
+          seatStatus.textContent = `${playerDef.hand.length} Kart`;
+        } else {
+          seatStatus.textContent = '5 Kart';
+        }
+      }
+    }
+  }
+
   onGameStateUpdate(data = {}) {
     // 1. Target Display & Icon
     const targetNames = {
@@ -748,7 +786,7 @@ class AppController {
       const life2 = document.getElementById(`seat-${p.seat}-life-2`);
 
       if (seatCard && seatName && seatStatus) {
-        seatName.textContent = p.name + (p.seat === this.localSeatIndex ? ' (SEN)' : '');
+        seatName.textContent = `#${p.seat + 1} ${p.name}${p.seat === this.localSeatIndex ? ' (SEN)' : ''}`;
         seatStatus.textContent = p.isDead ? 'ELENDİ 💀' : `${p.hand.length} Kart`;
 
         if (ppSlot) {
@@ -1348,6 +1386,7 @@ class AppController {
     if (statusObj.status === 'HOST_READY') {
       this.localSeatIndex = 0;
       this.scene.setLocalSeat(0);
+      this.initSeatCards();
       this.updateRoomUrl(statusObj.roomCode);
       this.saveSession({
         roomCode: statusObj.roomCode,
@@ -1366,6 +1405,7 @@ class AppController {
       // CRITICAL: seatIndex key must match what p2pNetwork sends
       this.localSeatIndex = statusObj.seatIndex ?? statusObj.assignedSeat ?? this.network.mySeatIndex ?? 1;
       this.scene.setLocalSeat(this.localSeatIndex);
+      this.initSeatCards();
       this.updateRoomUrl(statusObj.roomCode);
       this.saveSession({
         roomCode: statusObj.roomCode,
@@ -1438,16 +1478,8 @@ class AppController {
         const targetNames = { 'A': 'ASLAR (A)', 'K': 'PAPAZLAR (K)', 'Q': 'KIZLAR (Q)' };
         this.dom.targetValue.textContent = targetNames[this.engine.tableTarget] || 'ASLAR (A)';
       }
-      this.engine.players.forEach(p => {
-        const seatCard = document.getElementById(`seat-card-${p.seat}`);
-        const seatName = document.getElementById(`seat-name-${p.seat}`);
-        const seatStatus = document.getElementById(`seat-status-${p.seat}`);
-        if (seatCard && seatName && seatStatus) {
-          seatName.textContent = p.name + (p.seat === this.localSeatIndex ? ' (SEN)' : '');
-          seatStatus.textContent = `${p.hand.length} Kart`;
-          seatCard.classList.toggle('active-turn', this.engine.currentTurnIndex === p.seat && !p.isDead);
-        }
-      });
+      this.initSeatCards();
+      this.onGameStateUpdate({ isNewRound: true });
     } else if (statusObj.status === 'REMOTE_STATE') {
       const state = statusObj.state;
       if (!state) return;
@@ -1456,6 +1488,7 @@ class AppController {
         this.localSeatIndex = Number(state.yourSeat);
         if (this.network) this.network.mySeatIndex = this.localSeatIndex;
         this.scene.setLocalSeat(this.localSeatIndex);
+        this.initSeatCards();
       }
 
       // Reset action tracker on new round so first action of new round shows on table

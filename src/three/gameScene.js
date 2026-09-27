@@ -30,6 +30,15 @@ export class GameScene {
 
   setLocalSeat(seatIndex) {
     this.localSeatIndex = Number(seatIndex) || 0;
+    this.updateFeltRotation();
+  }
+
+  updateFeltRotation() {
+    if (this.feltMesh) {
+      // Math.PI / 2 base orientation aligns canvas with screen coordinates (horizontal typography),
+      // plus localSeatIndex offset ensures player's own seat is always South (+Z, in front of camera)
+      this.feltMesh.rotation.y = Math.PI / 2 + this.localSeatIndex * (Math.PI / 2);
+    }
   }
 
   getVisualSeatIndex(actualSeatIndex) {
@@ -188,7 +197,8 @@ export class GameScene {
     ctx.fillText("HIGH ROLLER RUSSIAN BLUFF", 512, 565);
 
     // 6. 4 Player Bet Box Zones with Distinct Casino Medallions
-    const seatAngles = [Math.PI / 2, Math.PI, -Math.PI / 2, 0];
+    // Angles align with 3D table quadrants: Seat 0 (South), Seat 1 (West), Seat 2 (North), Seat 3 (East)
+    const seatAngles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
     const seatBadgeColors = ['#ffd32a', '#4bcffa', '#2ed573', '#e056fd'];
     seatAngles.forEach((ang, idx) => {
       ctx.save();
@@ -354,6 +364,8 @@ export class GameScene {
     const feltMesh = new THREE.Mesh(feltGeo, feltMat);
     feltMesh.receiveShadow = true;
     feltMesh.position.y = -0.098; // Top surface at y = +0.002
+    this.feltMesh = feltMesh;
+    this.updateFeltRotation();
     this.tableGroup.add(feltMesh);
 
     // 2. Carved Brass/Gold Bevel Lip between Felt & Wood Racetrack
