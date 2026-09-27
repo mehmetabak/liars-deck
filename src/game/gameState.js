@@ -257,6 +257,17 @@ export class GameEngine {
     }
 
     this.currentTurnIndex = next;
+
+    // Check if all alive players have exhausted their cards in the current round
+    const alivePlayers = this.players.filter(p => !p.isDead);
+    const anyCardsRemaining = alivePlayers.some(p => p.hand && p.hand.length > 0);
+    if (!anyCardsRemaining && alivePlayers.length > 1 && this.phase === 'PLAYING') {
+      setTimeout(() => {
+        if (this.phase === 'PLAYING') {
+          this.startNewRound();
+        }
+      }, 1500);
+    }
   }
 
   notifyState(extraData = {}) {

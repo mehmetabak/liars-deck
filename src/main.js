@@ -506,7 +506,7 @@ class AppController {
         c.style.opacity = '0';
       });
 
-      const myPlayer = this.engine.players[this.localSeatIndex];
+      const myPlayer = (this.engine.players && this.engine.players.find(p => (p.seat !== undefined ? Number(p.seat) : Number(p.seatIndex)) === this.localSeatIndex)) || (this.engine.players && this.engine.players[this.localSeatIndex]);
       const playedCards = myPlayer?.hand ? myPlayer.hand.filter(c => ids.includes(c.id)) : [];
 
       this.scene.addPlayedCardsToTable(playedCards, this.localSeatIndex);
@@ -881,7 +881,7 @@ class AppController {
 
     // 5. Update Action Buttons
     const isMyTurn = (this.engine.currentTurnIndex === this.localSeatIndex) && (this.engine.phase === 'PLAYING');
-    const myPlayer = this.engine.players[this.localSeatIndex];
+    const myPlayer = (this.engine.players && this.engine.players.find(p => (p.seat !== undefined ? Number(p.seat) : Number(p.seatIndex)) === this.localSeatIndex)) || (this.engine.players && this.engine.players[this.localSeatIndex]);
     const isAlive = myPlayer && !myPlayer.isDead;
 
     this.dom.btnPlayCards.disabled = !isMyTurn || !isAlive || (this.selectedCardIds.size === 0);
@@ -952,18 +952,20 @@ class AppController {
       this.dealTimeouts = [];
     }
 
-    const myPlayer = this.engine.players[this.localSeatIndex];
+    const myPlayer = (this.engine.players && this.engine.players.find(p => (p.seat !== undefined ? Number(p.seat) : Number(p.seatIndex)) === this.localSeatIndex)) || (this.engine.players && this.engine.players[this.localSeatIndex]);
     if (!myPlayer || !myPlayer.hand) {
       this.dom.handRack.innerHTML = '';
       return;
     }
 
-    const count = myPlayer.hand.length;
+    // Hand rack must ONLY ever render genuine cards (never '?' placeholders)
+    const validCards = myPlayer.hand.filter(c => c && c.rank && c.rank !== '?');
+    const count = validCards.length;
 
     if (animateDeal) {
       this.dom.handRack.innerHTML = '';
       this.dealTimeouts = [];
-      myPlayer.hand.forEach((card, index) => {
+      validCards.forEach((card, index) => {
         const t = setTimeout(() => {
           soundEngine.playCardSlide();
           const cardEl = this.createCardElement(card, index, count, true);
@@ -973,7 +975,7 @@ class AppController {
       });
     } else {
       this.dom.handRack.innerHTML = '';
-      myPlayer.hand.forEach((card, index) => {
+      validCards.forEach((card, index) => {
         const cardEl = this.createCardElement(card, index, count, false);
         this.dom.handRack.appendChild(cardEl);
       });
@@ -1472,54 +1474,72 @@ class AppController {
       this.scene.clearTableCards();
     }
 
-    // Synchronize game engine players
-    if (Array.isArray(state.players)) {
-      this.engine.players = state.players.map(p => {
-        const pSeat = Number(p.seat !== undefined ? p.seat : p.seatIndex);
-        const isMe = pSeat === this.localSeatIndex;
-        let hand;
-        if (isMe) {
-          // If host sent our hand with cards, use them. Otherwise keep existing local hand.
-          const existingHand = this.engine.players.find(ep => ep.seat === pSeat)?.hand || [];
-          hand = (p.hand && p.hand.length > 0) ? p.hand : existingHand;
-        } else {
-          // Opponents: show card-back placeholders with correct count
-          hand = Array.from({ length: p.cardCount || 0 }, (_, i) => ({
-            rank: '?', suit: '?', id: `hidden_${pSeat}_${i}`,
-          }));
-        }
-        return {
-          id: p.id,
-          name: p.name,
-          isBot: p.isBot,
-          seat: pSeat,
-          hand,
-          lives: p.lives,
-          isDead: p.isDead,
-        };
-      });
-    }
+    // Only non-host client synchronizes authoritative game engine state from network.
+    // The Host is the authoritative engine; overwriting this.engine.players on the Host
+    // corrupts other players' hands with '?' placeholders!
+    if (!this.network.isHost) {
+      if (Array.isArray(state.players)) {
+        this.engine.players = state.players.map(p => {
+          const pSeat = Number(p.seat !== undefined ? p.seat : p.seatIndex);
+          const isMe = pSeat === this.localSeatIndex;
+          let hand;
+          if (isMe) {
+            // Find existing cards for this local seat
+            const existingPlayer = this.engine.players?.find(ep => (ep.seat !== undefined ? Number(ep.seat) : Number(ep.seatIndex)) === pSeat);
+            const existingHand = existingPlayer?.hand || [];
+            const existingRealCards = existingHand.filter(c => c && c.rank && c.rank !== '?');
 
-    if (state.currentTurnIndex !== undefined) {
-      this.engine.currentTurnIndex = Number(state.currentTurnIndex);
-    }
-    if (state.tableTarget !== undefined) {
-      this.engine.tableTarget = state.tableTarget;
-    }
-    if (state.shotsFired !== undefined) {
-      this.engine.shotsFired = Number(state.shotsFired);
-    }
-    if (state.phase !== undefined) {
-      this.engine.phase = state.phase;
-    }
-    if (state.pendingShooterIndex !== undefined) {
-      this.engine.pendingShooterIndex = state.pendingShooterIndex;
-    }
-    if (state.startingLives !== undefined) {
-      this.engine.startingLives = state.startingLives;
-    }
-    if (state.lastAction !== undefined) {
-      this.engine.lastPlayedAction = state.lastAction;
+            // Check if incoming state contains genuine cards (not '?')
+            const incomingHasRealCards = Array.isArray(p.hand) && p.hand.length > 0 && p.hand.some(c => c && c.rank && c.rank !== '?');
+
+            if (incomingHasRealCards) {
+              hand = p.hand;
+            } else if (existingRealCards.length > 0) {
+              // Preserve our existing real cards
+              const targetCount = (p.cardCount !== undefined) ? p.cardCount : existingRealCards.length;
+              hand = existingRealCards.slice(0, targetCount);
+            } else {
+              hand = p.hand || [];
+            }
+          } else {
+            // Opponents: show card-back placeholders with correct count
+            hand = Array.from({ length: p.cardCount || 0 }, (_, i) => ({
+              rank: '?', suit: '?', id: `hidden_${pSeat}_${i}`,
+            }));
+          }
+          return {
+            id: p.id,
+            name: p.name,
+            isBot: p.isBot,
+            seat: pSeat,
+            hand,
+            lives: p.lives,
+            isDead: p.isDead,
+          };
+        });
+      }
+
+      if (state.currentTurnIndex !== undefined) {
+        this.engine.currentTurnIndex = Number(state.currentTurnIndex);
+      }
+      if (state.tableTarget !== undefined) {
+        this.engine.tableTarget = state.tableTarget;
+      }
+      if (state.shotsFired !== undefined) {
+        this.engine.shotsFired = Number(state.shotsFired);
+      }
+      if (state.phase !== undefined) {
+        this.engine.phase = state.phase;
+      }
+      if (state.pendingShooterIndex !== undefined) {
+        this.engine.pendingShooterIndex = state.pendingShooterIndex;
+      }
+      if (state.startingLives !== undefined) {
+        this.engine.startingLives = state.startingLives;
+      }
+      if (state.lastAction !== undefined) {
+        this.engine.lastPlayedAction = state.lastAction;
+      }
     }
 
     // Action animation on 3D table for ANY player move (Host, Client, or Bot)
