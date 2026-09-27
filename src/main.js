@@ -93,6 +93,10 @@ class AppController {
       stagingCopyIcon: document.getElementById('staging-copy-icon'),
       stagingLinkIcon: document.getElementById('staging-link-icon'),
 
+      // Fullscreen
+      btnFullscreen: document.getElementById('btn-fullscreen-toggle'),
+      fullscreenIconSlot: document.getElementById('fullscreen-icon-slot'),
+
       modalRoulette: document.getElementById('modal-roulette'),
       rouletteVictimName: document.getElementById('roulette-victim-name'),
       rouletteModalOdds: document.getElementById('roulette-modal-odds'),
@@ -147,6 +151,7 @@ class AppController {
     if (this.dom.brandIconSlot) this.dom.brandIconSlot.innerHTML = ICONS.CARDS;
     if (this.dom.audioIconSlot) this.dom.audioIconSlot.innerHTML = soundEngine.enabled ? ICONS.VOLUME : ICONS.MUTE;
     if (this.dom.settingsIconSlot) this.dom.settingsIconSlot.innerHTML = ICONS.GEAR;
+    if (this.dom.fullscreenIconSlot) this.dom.fullscreenIconSlot.innerHTML = ICONS.FULLSCREEN;
     if (this.dom.playIconSlot) this.dom.playIconSlot.innerHTML = ICONS.CARDS;
     if (this.dom.liarIconSlot) this.dom.liarIconSlot.innerHTML = ICONS.CHALLENGE;
     if (this.dom.botIconSlot) this.dom.botIconSlot.innerHTML = ICONS.BOT;
@@ -196,6 +201,31 @@ class AppController {
     soundEngine.playClick();
   }
 
+  toggleFullscreen() {
+    soundEngine.playClick();
+    const el = document.documentElement;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      if (el.requestFullscreen) {
+        el.requestFullscreen().catch(() => {});
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+    } else {
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    }
+  }
+
+  onFullscreenChange() {
+    const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (this.dom.fullscreenIconSlot) {
+      this.dom.fullscreenIconSlot.innerHTML = isFs ? ICONS.FULLSCREEN_EXIT : ICONS.FULLSCREEN;
+    }
+  }
+
   applyCrtState() {
     if (this.dom.crtOverlay) {
       this.dom.crtOverlay.classList.toggle('disabled', !this.isCrtEnabled);
@@ -220,6 +250,13 @@ class AppController {
     if (this.dom.btnToggleCrtModal) {
       this.dom.btnToggleCrtModal.addEventListener('click', () => this.toggleCrt());
     }
+
+    // Fullscreen Toggle (video/game mode - F11 equivalent)
+    if (this.dom.btnFullscreen) {
+      this.dom.btnFullscreen.addEventListener('click', () => this.toggleFullscreen());
+    }
+    document.addEventListener('fullscreenchange', () => this.onFullscreenChange());
+    document.addEventListener('webkitfullscreenchange', () => this.onFullscreenChange());
 
     // Audio Toggle
     this.dom.btnAudioToggle.addEventListener('click', () => {
@@ -963,8 +1000,9 @@ class AppController {
     }
 
     if (this.dom.btnStagingLives2 && this.dom.btnStagingLives1) {
-      this.dom.btnStagingLives2.classList.toggle('active', lives === 2);
-      this.dom.btnStagingLives1.classList.toggle('active', lives === 1);
+      // Reassign full className so gold/active styles take effect visually
+      this.dom.btnStagingLives2.className = `balatro-btn ${lives === 2 ? 'btn-gold active-lives-btn' : 'btn-secondary'}`;
+      this.dom.btnStagingLives1.className = `balatro-btn ${lives === 1 ? 'btn-gold active-lives-btn' : 'btn-secondary'}`;
       this.dom.btnStagingLives2.disabled = !isHost;
       this.dom.btnStagingLives1.disabled = !isHost;
     }
@@ -1091,7 +1129,26 @@ class AppController {
       this.showStagingToast(`ODAYA KATILDINIZ! (Koltuk #${this.localSeatIndex + 1})`);
     } else if (statusObj.status === 'GAME_STARTED') {
       this.closeStagingModal();
-      if (statusObj.playerList) {
+      // Client: sync engine from host's serialized state (includes hand cards for this seat)
+      if (statusObj.state) {
+        const state = statusObj.state;
+        this.engine.players = state.players.map(p => ({
+          id: p.id,
+          name: p.name,
+          isBot: p.isBot,
+          seat: p.seat,
+          hand: p.seat === this.localSeatIndex ? (p.hand || []) : new Array(p.cardCount || 0).fill({ rank: '?', suit: '?' }),
+          lives: p.lives ?? (statusObj.startingLives || 2),
+          isDead: p.isDead || false,
+        }));
+        this.engine.currentTurnIndex = state.currentTurnIndex;
+        this.engine.tableTarget = state.tableTarget;
+        this.engine.shotsFired = state.shotsFired || 0;
+        this.engine.phase = state.phase || 'PLAYING';
+        this.engine.startingLives = state.startingLives || statusObj.startingLives || 2;
+        this.engine.lastPlayedAction = state.lastAction || null;
+      } else if (statusObj.playerList) {
+        // Fallback: minimal player list without hand data
         this.engine.players = statusObj.playerList.map(p => ({
           ...p,
           hand: [],
@@ -1099,12 +1156,10 @@ class AppController {
           isDead: false,
         }));
       }
-      if (statusObj.state) {
-        this.onNetworkStatus({ status: 'REMOTE_STATE', state: statusObj.state });
-      }
       this.showBanner('OYUN BAŞLADI!', 'Masa hedefine göre kartlarınızı sürün veya blöf yapın.', 'turn');
       soundEngine.playVictory();
       this.updateHandUI(true);
+      this.onGameStateUpdate({});
     } else if (statusObj.status === 'REMOTE_STATE') {
       const state = statusObj.state;
       if (!state) return;

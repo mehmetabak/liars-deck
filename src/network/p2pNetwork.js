@@ -459,6 +459,7 @@ export class P2PNetwork {
         status: 'GAME_STARTED',
         playerList: playerList,
         startingLives: this.startingLives,
+        state: this.serializeState(this.mySeatIndex, { isNewRound: true }),
       });
     }
 
