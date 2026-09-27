@@ -30,29 +30,25 @@ export class P2PNetwork {
       { seat: 3, type: 'BOT', id: 'bot_3', name: 'Bot Mert (Dengesiz)', botType: 'WILDCARD' },
     ];
 
-    // Clean multi-protocol ICE config: Fast Google STUN + OpenRelay TURN fallback (UDP/TCP/TLS)
+    // Clean multi-protocol ICE config: Fast Google STUN + OpenRelay TURN fallback
     this.iceConfig = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:stun2.l.google.com:19302' },
-        { urls: 'stun:stun3.l.google.com:19302' },
-        { urls: 'stun:stun4.l.google.com:19302' },
         { urls: 'stun:global.stun.twilio.com:3478' },
+        { urls: 'stun:openrelay.metered.ca:80' },
         {
-          urls: [
-            'turn:openrelay.metered.ca:80',
-            'turn:openrelay.metered.ca:443',
-            'turn:openrelay.metered.ca:443?transport=tcp',
-            'turn:openrelay.metered.ca:3478',
-            'turn:openrelay.metered.ca:3478?transport=tcp',
-            'turns:openrelay.metered.ca:443?transport=tcp',
-          ],
+          urls: 'turn:openrelay.metered.ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject',
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
           username: 'openrelayproject',
           credential: 'openrelayproject',
         },
       ],
-      iceCandidatePoolSize: 10,
     };
   }
 
@@ -135,50 +131,42 @@ export class P2PNetwork {
 
   // Handle incoming connection from a friend
   handleIncomingClient(conn) {
-    // Immediately register connection in pool so it is accessible before async open fires
-    this.connections.set(conn.peer, conn);
-
     conn.on('open', () => {
       this.connections.set(conn.peer, conn);
-    });
 
-    conn.on('data', (data) => {
-      this.connections.set(conn.peer, conn);
-      this.handleClientMessage(conn.peer, data, conn);
-    });
+      conn.on('data', (data) => {
+        this.handleClientMessage(conn.peer, data);
+      });
 
-    conn.on('close', () => {
-      const seat = this.peerSeatMap.get(conn.peer);
-      this.connections.delete(conn.peer);
-      this.peerSeatMap.delete(conn.peer);
+      conn.on('close', () => {
+        const seat = this.peerSeatMap.get(conn.peer);
+        this.connections.delete(conn.peer);
+        this.peerSeatMap.delete(conn.peer);
 
-      if (seat !== undefined && this.roomSlots[seat]) {
-        const playerName = this.roomSlots[seat].name;
-        if (!this.isGameRunning) {
-          this.roomSlots[seat] = { seat, type: 'EMPTY', id: null, name: 'Boş Koltuk', botType: null };
-          this.broadcastLobbyUpdate();
-          if (this.onStatus) {
-            this.onStatus({
-              status: 'LOBBY_UPDATE',
-              roomSlots: this.roomSlots,
-              startingLives: this.startingLives,
-              message: `${playerName} odadan ayrıldı.`,
-            });
-          }
-        } else {
-          if (this.engine && this.engine.players && this.engine.players[seat]) {
-            const p = this.engine.players[seat];
-            p.isBot = true;
-            p.botType = 'BALANCED';
-            p.name = `${p.name} (Bot Devraldı)`;
-            this.broadcastState();
+        if (seat !== undefined && this.roomSlots[seat]) {
+          const playerName = this.roomSlots[seat].name;
+          if (!this.isGameRunning) {
+            this.roomSlots[seat] = { seat, type: 'EMPTY', id: null, name: 'Boş Koltuk', botType: null };
+            this.broadcastLobbyUpdate();
+            if (this.onStatus) {
+              this.onStatus({
+                status: 'LOBBY_UPDATE',
+                roomSlots: this.roomSlots,
+                startingLives: this.startingLives,
+                message: `${playerName} odadan ayrıldı.`,
+              });
+            }
+          } else {
+            if (this.engine && this.engine.players && this.engine.players[seat]) {
+              const p = this.engine.players[seat];
+              p.isBot = true;
+              p.botType = 'BALANCED';
+              p.name = `${p.name} (Bot Devraldı)`;
+              this.broadcastState();
+            }
           }
         }
-      }
-    });
-
-    conn.on('error', (err) => {
-      console.warn('[P2P] Client conn error from peer:', conn.peer, err);
+      });
     });
   }
 
@@ -192,9 +180,7 @@ export class P2PNetwork {
       this.displayRoomCode = cleanCode;
       this.peerRoomId = `ld_bluff_${cleanCode.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
 
-      if (this.peer) {
-        try { this.peer.destroy(); } catch (e) { }
-      }
+      if (this.peer) this.peer.destroy();
 
       this.peer = new Peer({
         debug: 1,
@@ -203,61 +189,26 @@ export class P2PNetwork {
 
       this.peer.on('open', () => {
         console.log('[P2P] Client peer opened, connecting to host:', this.peerRoomId);
-        // CRITICAL FIX FOR IPAD / SAFARI: Use 'json' serialization instead of default BinaryPack
         const conn = this.peer.connect(this.peerRoomId, {
           reliable: true,
-          serialization: 'json',
         });
 
         this.hostConnection = conn;
-        let isHandshakeComplete = false;
-        let handshakeInterval = null;
 
-        const sendJoinRequest = () => {
-          if (isHandshakeComplete || !this.hostConnection) return;
-          console.log('[P2P] Sending JOIN_REQUEST to host...');
-          try {
-            conn.send({
-              type: 'JOIN_REQUEST',
-              playerId: this.localPlayerId,
-              playerName: this.localPlayerName,
-            });
-          } catch (e) {
-            console.warn('[P2P] Failed to send JOIN_REQUEST:', e);
-          }
-        };
-
-        if (conn.open) {
-          sendJoinRequest();
-        } else {
-          conn.on('open', () => {
-            console.log('[P2P] DataChannel open with host!');
-            sendJoinRequest();
+        conn.on('open', () => {
+          console.log('[P2P] DataChannel open with host!');
+          conn.send({
+            type: 'JOIN_REQUEST',
+            playerId: this.localPlayerId,
+            playerName: this.localPlayerName,
           });
-        }
-
-        // Retry handshake every 1200ms until accepted by host (solves iOS Safari SCTP drop timing)
-        handshakeInterval = setInterval(() => {
-          if (isHandshakeComplete || !this.hostConnection || this.hostConnection !== conn) {
-            clearInterval(handshakeInterval);
-            return;
-          }
-          if (conn.open) {
-            sendJoinRequest();
-          }
-        }, 1200);
+        });
 
         conn.on('data', (data) => {
-          if (data && (data.type === 'JOIN_ACCEPTED' || data.type === 'JOIN_REJECTED')) {
-            isHandshakeComplete = true;
-            if (handshakeInterval) clearInterval(handshakeInterval);
-          }
           this.handleHostMessage(data);
         });
 
         conn.on('close', () => {
-          isHandshakeComplete = true;
-          if (handshakeInterval) clearInterval(handshakeInterval);
           console.log('[P2P] Host connection closed.');
           if (!this._manualLeave) {
             this.attemptHostReconnect();
@@ -285,14 +236,14 @@ export class P2PNetwork {
     });
   }
 
-  handleClientMessage(peerId, msg, directConn = null) {
+  handleClientMessage(peerId, msg) {
     if (typeof msg === 'string') {
       try { msg = JSON.parse(msg); } catch (e) { }
     }
     if (!msg || !msg.type) return;
 
     if (msg.type === 'JOIN_REQUEST') {
-      const conn = directConn || this.connections.get(peerId);
+      const conn = this.connections.get(peerId);
 
       // 1. RECONNECTION CHECK: Does this player already occupy a seat or engine slot?
       let existingSeat = -1;
