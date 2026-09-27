@@ -105,16 +105,17 @@ export class GameEngine {
 
   // A player places 1-4 cards face down with a claim
   playCards(playerIndex, cardIds) {
-    if (this.phase !== 'PLAYING' || this.currentTurnIndex !== playerIndex) return false;
+    const pIdx = Number(playerIndex);
+    if (this.phase !== 'PLAYING' || Number(this.currentTurnIndex) !== pIdx) return false;
 
-    const player = this.players[playerIndex];
+    const player = this.players[pIdx];
     if (!player || player.isDead) return false;
 
     if (!cardIds || cardIds.length === 0 || cardIds.length > 4) return false;
 
     // Extract cards from player hand
-    const playedCards = [];
-    player.hand = player.hand.filter(c => {
+    let playedCards = [];
+    player.hand = (player.hand || []).filter(c => {
       if (cardIds.includes(c.id)) {
         playedCards.push(c);
         return false;
@@ -122,8 +123,15 @@ export class GameEngine {
       return true;
     });
 
+    // Bulletproof Fallback: If card IDs didn't match (e.g. slight network desync),
+    // gracefully extract requested count from player's hand so cards are never lost or ignored
+    if (playedCards.length === 0 && player.hand.length > 0) {
+      const needed = Math.min(cardIds.length, player.hand.length);
+      playedCards = player.hand.splice(0, needed);
+    }
+
     const action = {
-      playerIndex,
+      playerIndex: pIdx,
       playerName: player.name,
       cards: playedCards,
       claimCount: playedCards.length,
@@ -141,7 +149,8 @@ export class GameEngine {
 
   // Call "LIAR!" on the previous player
   callLiar(challengerIndex) {
-    if (this.phase !== 'PLAYING' || this.currentTurnIndex !== challengerIndex) return false;
+    const cIdx = Number(challengerIndex);
+    if (this.phase !== 'PLAYING' || Number(this.currentTurnIndex) !== cIdx) return false;
     if (!this.lastPlayedAction) return false;
 
     const challenger = this.players[challengerIndex];

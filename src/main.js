@@ -511,6 +511,10 @@ class AppController {
 
       this.scene.addPlayedCardsToTable(playedCards, this.localSeatIndex);
 
+      // Record actionKey immediately so local player doesn't duplicate this toss when state updates
+      const actionKey = `${this.localSeatIndex}-${ids.join(',')}`;
+      this.lastProcessedActionKey = actionKey;
+
       // CRITICAL FIX: Send action FIRST so host engine can read cards from player hand!
       this.network.sendAction('PLAY_CARDS', {
         seatIndex: this.localSeatIndex,
@@ -729,28 +733,18 @@ class AppController {
 
   async resumeActiveSession(session) {
     const targetRoom = session.roomCode.toUpperCase();
-    this.showBanner('YENİDEN BAĞLANILIYOR...', `Oda #${targetRoom} kontrol ediliyor`, 'turn');
-
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Zaman aşımı: Oda yanıt vermedi.')), 5000)
-    );
+    this.showBanner('YENİDEN BAĞLANILIYOR...', `Oda #${targetRoom} yükleniyor`, 'turn');
 
     try {
       if (session.isHost) {
-        await Promise.race([
-          this.network.createRoom(targetRoom, session.playerName, session.startingLives || 2),
-          timeoutPromise
-        ]);
+        await this.network.createRoom(targetRoom, session.playerName, session.startingLives || 2);
         this.localSeatIndex = 0;
         this.scene.setLocalSeat(0);
         this.initSeatCards();
         this.openStagingModal();
         this.renderStagingRoom();
       } else {
-        await Promise.race([
-          this.network.joinRoom(targetRoom, session.playerName),
-          timeoutPromise
-        ]);
+        await this.network.joinRoom(targetRoom, session.playerName);
         this.initSeatCards();
         this.openStagingModal();
         this.renderStagingRoom();
@@ -763,7 +757,7 @@ class AppController {
       this.openLobbyModal();
       this.updateSavedSessionUI(null);
       if (this.dom.lobbyStatusMsg) {
-        this.dom.lobbyStatusMsg.textContent = `Eski oda (#${targetRoom}) kapandı. Yeni bir masa kurabilirsiniz.`;
+        this.dom.lobbyStatusMsg.textContent = `Eski oda (#${targetRoom}) kapandı veya bulunamadı. Yeni bir masa kurabilirsiniz.`;
       }
     }
   }
@@ -1079,9 +1073,14 @@ class AppController {
           this.dom.modalRoulette.style.display = 'flex';
         } else {
           this.showBanner(`${shooter.name.toUpperCase()} KAFASINA SIKMAK ÜZERE!`, 'Tetiği çekiyor...', 'roulette');
-          setTimeout(() => {
-            this.engine.pullRouletteTrigger();
-          }, 2200);
+          // Only Host triggers roulette trigger pull for bots; other human players pull their own trigger
+          if (this.network.isHost && shooter && shooter.isBot) {
+            setTimeout(() => {
+              this.network.sendAction('PULL_TRIGGER', {
+                seatIndex: shooterIndex,
+              });
+            }, 2200);
+          }
         }
       }, 1400);
     }, 2200);
@@ -1133,7 +1132,10 @@ class AppController {
       if (result.winner) {
         this.handleGameOver(result.winner);
       } else {
-        this.engine.startNewRound();
+        // Authoritative Host starts new round; guests synchronize from Host's broadcast
+        if (this.network.isHost) {
+          this.engine.startNewRound();
+        }
       }
     }, 2800);
   }
@@ -1214,6 +1216,8 @@ class AppController {
       } else if (decision.action === 'PLAY_CARDS') {
         soundEngine.playCardSlide();
         const botCards = botPlayer?.hand ? botPlayer.hand.filter(c => decision.cardIds.includes(c.id)) : [];
+        const actionKey = `${botPlayer.seat}-${decision.cardIds.join(',')}`;
+        this.lastProcessedActionKey = actionKey;
         this.scene.addPlayedCardsToTable(botCards, botPlayer.seat);
         this.network.sendAction('PLAY_CARDS', {
           seatIndex: botPlayer.seat,
@@ -1452,6 +1456,107 @@ class AppController {
     }
   }
 
+  applySynchronizedState(state, status = '') {
+    if (!state) return;
+
+    if (state.yourSeat !== undefined && !this.network.isHost) {
+      this.localSeatIndex = Number(state.yourSeat);
+      if (this.network) this.network.mySeatIndex = this.localSeatIndex;
+      this.scene.setLocalSeat(this.localSeatIndex);
+      this.initSeatCards();
+    }
+
+    // Reset action tracker and table cards on fresh round/deal
+    if (state.isNewRound) {
+      this.lastProcessedActionKey = null;
+      this.scene.clearTableCards();
+    }
+
+    // Synchronize game engine players
+    if (Array.isArray(state.players)) {
+      this.engine.players = state.players.map(p => {
+        const pSeat = Number(p.seat !== undefined ? p.seat : p.seatIndex);
+        const isMe = pSeat === this.localSeatIndex;
+        let hand;
+        if (isMe) {
+          // If host sent our hand with cards, use them. Otherwise keep existing local hand.
+          const existingHand = this.engine.players.find(ep => ep.seat === pSeat)?.hand || [];
+          hand = (p.hand && p.hand.length > 0) ? p.hand : existingHand;
+        } else {
+          // Opponents: show card-back placeholders with correct count
+          hand = Array.from({ length: p.cardCount || 0 }, (_, i) => ({
+            rank: '?', suit: '?', id: `hidden_${pSeat}_${i}`,
+          }));
+        }
+        return {
+          id: p.id,
+          name: p.name,
+          isBot: p.isBot,
+          seat: pSeat,
+          hand,
+          lives: p.lives,
+          isDead: p.isDead,
+        };
+      });
+    }
+
+    if (state.currentTurnIndex !== undefined) {
+      this.engine.currentTurnIndex = Number(state.currentTurnIndex);
+    }
+    if (state.tableTarget !== undefined) {
+      this.engine.tableTarget = state.tableTarget;
+    }
+    if (state.shotsFired !== undefined) {
+      this.engine.shotsFired = Number(state.shotsFired);
+    }
+    if (state.phase !== undefined) {
+      this.engine.phase = state.phase;
+    }
+    if (state.pendingShooterIndex !== undefined) {
+      this.engine.pendingShooterIndex = state.pendingShooterIndex;
+    }
+    if (state.startingLives !== undefined) {
+      this.engine.startingLives = state.startingLives;
+    }
+    if (state.lastAction !== undefined) {
+      this.engine.lastPlayedAction = state.lastAction;
+    }
+
+    // Action animation on 3D table for ANY player move (Host, Client, or Bot)
+    if (state.lastAction) {
+      const actionCards = (state.lastAction.cards && state.lastAction.cards.length > 0)
+        ? state.lastAction.cards
+        : Array.from({ length: state.lastAction.claimCount || 1 }, (_, i) => ({
+            id: `action_card_${state.lastAction.playerIndex}_${i}`,
+            rank: state.lastAction.claimRank || 'A',
+            suit: '♠',
+            isJoker: false,
+          }));
+
+      const actionKey = `${state.lastAction.playerIndex}-${actionCards.map(c => c.id || c.rank).join(',')}`;
+      if (actionKey !== this.lastProcessedActionKey) {
+        this.lastProcessedActionKey = actionKey;
+        const isMe = (Number(state.lastAction.playerIndex) === Number(this.localSeatIndex));
+        if (!isMe) {
+          // Opponent played: animate cards flying onto table from their seat
+          soundEngine.playCardSlide();
+          this.scene.addPlayedCardsToTable(actionCards, state.lastAction.playerIndex);
+        }
+      }
+    }
+
+    // Reconcile total visible cards in center pot
+    if (state.centerPotCount !== undefined) {
+      if (state.centerPotCount === 0 && this.scene.tableCards.length > 0) {
+        this.scene.clearTableCards();
+      } else if (state.centerPotCount > this.scene.tableCards.length) {
+        this.scene.syncTableCards(state.centerPotCount);
+      }
+    }
+
+    this.onGameStateUpdate(state);
+  }
+
   onNetworkStatus(statusObj) {
     console.log('[P2P Network Status]', statusObj);
 
@@ -1492,6 +1597,9 @@ class AppController {
       this.closeStagingModal();
       if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
 
+      this.lastProcessedActionKey = null;
+      this.scene.clearTableCards();
+
       if (!this.network.isHost) {
         // Sadece misafir/client, host'tan gelen (gizlenmiş) state'e göre senkron olur.
         const assignedSeat = statusObj.seatIndex ?? statusObj.state?.yourSeat ?? this.network.mySeatIndex;
@@ -1502,37 +1610,7 @@ class AppController {
         }
 
         if (statusObj.state) {
-          const state = statusObj.state;
-          this.engine.players = state.players.map(p => {
-            const pSeat = Number(p.seat !== undefined ? p.seat : p.seatIndex);
-            const isMe = pSeat === this.localSeatIndex;
-            let hand;
-            if (isMe) {
-              hand = (p.hand && p.hand.length > 0)
-                ? p.hand
-                : (this.engine.players.find(ep => ep.seat === pSeat)?.hand || []);
-            } else {
-              hand = Array.from({ length: p.cardCount || 0 }, (_, i) => ({
-                rank: '?', suit: '?', id: `hidden_${pSeat}_${i}`,
-              }));
-            }
-            return {
-              id: p.id, name: p.name, isBot: p.isBot,
-              seat: pSeat, hand,
-              lives: p.lives ?? (statusObj.startingLives || 2),
-              isDead: p.isDead || false,
-            };
-          });
-          this.engine.currentTurnIndex = state.currentTurnIndex;
-          this.engine.tableTarget = state.tableTarget;
-          this.engine.shotsFired = state.shotsFired || 0;
-          this.engine.phase = state.phase || 'PLAYING';
-          this.engine.startingLives = state.startingLives || statusObj.startingLives || 2;
-          this.engine.lastPlayedAction = state.lastAction || null;
-
-          if (state.centerPotCount) {
-            this.scene.syncTableCards(state.centerPotCount);
-          }
+          this.applySynchronizedState(statusObj.state, 'GAME_STARTED');
         } else if (statusObj.playerList) {
           this.engine.players = statusObj.playerList.map(p => ({
             ...p, hand: [], lives: statusObj.startingLives || 2, isDead: false,
@@ -1552,78 +1630,8 @@ class AppController {
       }
       this.initSeatCards();
       this.onGameStateUpdate({ isNewRound: true });
-    } else if (statusObj.status === 'REMOTE_STATE') {
-      const state = statusObj.state;
-      if (!state) return;
-
-      if (state.yourSeat !== undefined) {
-        this.localSeatIndex = Number(state.yourSeat);
-        if (this.network) this.network.mySeatIndex = this.localSeatIndex;
-        this.scene.setLocalSeat(this.localSeatIndex);
-        this.initSeatCards();
-      }
-
-      // Reset action tracker on new round so first action of new round shows on table
-      if (state.isNewRound) {
-        this.lastProcessedActionKey = null;
-      }
-
-      // Synchronize client game engine
-      // CRITICAL: Ensure local player preserves cards if host doesn't send them,
-      // and accurately sets opponents as hidden.
-      this.engine.players = state.players.map(p => {
-        const pSeat = Number(p.seat !== undefined ? p.seat : p.seatIndex);
-        const isMe = pSeat === this.localSeatIndex;
-        let hand;
-        if (isMe) {
-          // If host sent our hand with cards, use them. Otherwise keep existing local hand.
-          const existingHand = this.engine.players.find(ep => ep.seat === pSeat)?.hand || [];
-          hand = (p.hand && p.hand.length > 0) ? p.hand : existingHand;
-        } else {
-          // Opponents: show card-back placeholders with correct count
-          hand = Array.from({ length: p.cardCount || 0 }, (_, i) => ({
-            rank: '?', suit: '?', id: `hidden_${pSeat}_${i}`,
-          }));
-        }
-        return {
-          id: p.id,
-          name: p.name,
-          isBot: p.isBot,
-          seat: pSeat,
-          hand,
-          lives: p.lives,
-          isDead: p.isDead,
-        };
-      });
-      this.engine.currentTurnIndex = state.currentTurnIndex;
-      this.engine.tableTarget = state.tableTarget;
-      this.engine.shotsFired = state.shotsFired;
-      this.engine.phase = state.phase;
-      this.engine.pendingShooterIndex = state.pendingShooterIndex;
-      this.engine.startingLives = state.startingLives;
-      this.engine.lastPlayedAction = state.lastAction || null;
-
-      // If an opponent played cards, show them being tossed onto table
-      // Use a stable string key instead of object reference for comparison
-      const actionKey = state.lastAction
-        ? `${state.lastAction.playerIndex}-${(state.lastAction.cards || []).map(c => c.id).join(',')}`
-        : null;
-
-      if (actionKey && actionKey !== this.lastProcessedActionKey) {
-        this.lastProcessedActionKey = actionKey;
-        // Show table cards for ANY player (host or client) that played
-        if (state.lastAction.cards && state.lastAction.cards.length > 0) {
-          const isMe = state.lastAction.playerIndex === this.localSeatIndex;
-          if (!isMe) {
-            // Opponent played: animate cards flying onto table from their seat
-            soundEngine.playCardSlide();
-            this.scene.addPlayedCardsToTable(state.lastAction.cards, state.lastAction.playerIndex);
-          }
-          // Local player cards were already added optimistically in btnPlayCards handler
-        }
-      }
-
-      this.onGameStateUpdate(state);
+    } else if (statusObj.status === 'REMOTE_STATE' || statusObj.status === 'STATE_UPDATE') {
+      this.applySynchronizedState(statusObj.state, statusObj.status);
     } else if (statusObj.status === 'RECONNECTING') {
       soundEngine.playTriggerClick();
       this.showBanner('BAĞLANTI KOPTU', statusObj.message, 'roulette');

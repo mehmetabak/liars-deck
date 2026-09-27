@@ -1241,6 +1241,10 @@ export class GameScene {
 
   // High-contrast, authentic Balatro playing card back texture
   createCardBackTexture() {
+    if (this._cardBackTexture) {
+      return this._cardBackTexture;
+    }
+
     const canvas = document.createElement('canvas');
     canvas.width = 256;
     canvas.height = 384;
@@ -1288,6 +1292,7 @@ export class GameScene {
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.anisotropy = 4;
+    this._cardBackTexture = texture;
     return texture;
   }
 

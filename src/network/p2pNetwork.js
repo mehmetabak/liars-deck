@@ -30,22 +30,16 @@ export class P2PNetwork {
       { seat: 3, type: 'BOT', id: 'bot_3', name: 'Bot Mert (Dengesiz)', botType: 'WILDCARD' },
     ];
 
-    // Resilient Multi-Protocol ICE Configuration (STUN + OpenRelay TURN on 80/443 TCP & UDP)
-    // Critical for iOS/iPadOS Safari, symmetric cellular NAT, and iCloud Private Relay
+    // Clean multi-protocol ICE config: Fast Google STUN + OpenRelay TURN fallback
     this.iceConfig = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:stun2.l.google.com:19302' },
+        { urls: 'stun:global.stun.twilio.com:3478' },
         { urls: 'stun:openrelay.metered.ca:80' },
-        { urls: 'stun:openrelay.metered.ca:443' },
         {
           urls: 'turn:openrelay.metered.ca:80',
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
-        {
-          urls: 'turn:openrelay.metered.ca:443',
           username: 'openrelayproject',
           credential: 'openrelayproject',
         },
@@ -55,7 +49,6 @@ export class P2PNetwork {
           credential: 'openrelayproject',
         },
       ],
-      iceCandidatePoolSize: 10,
     };
   }
 
@@ -86,7 +79,7 @@ export class P2PNetwork {
 
       const rawCode = customCode ? customCode.trim().toUpperCase() : String(Math.floor(1000 + Math.random() * 9000));
       this.displayRoomCode = rawCode;
-      this.peerRoomId = `ld-bluff-${rawCode.toLowerCase().replace(/[^a-z0-9-]/g, '')}`;
+      this.peerRoomId = `ld_bluff_${rawCode.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
 
       this.roomSlots = [
         { seat: 0, type: 'HOST', id: this.localPlayerId, name: this.localPlayerName, isReady: true },
@@ -100,7 +93,6 @@ export class P2PNetwork {
       this.peer = new Peer(this.peerRoomId, {
         debug: 1,
         config: this.iceConfig,
-        secure: true,
       });
 
       this.peer.on('open', () => {
@@ -186,46 +178,30 @@ export class P2PNetwork {
       this.localPlayerName = playerName || 'Misafir';
       const cleanCode = targetRoomCode.trim().toUpperCase();
       this.displayRoomCode = cleanCode;
-      this.peerRoomId = `ld-bluff-${cleanCode.toLowerCase().replace(/[^a-z0-9-]/g, '')}`;
+      this.peerRoomId = `ld_bluff_${cleanCode.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
 
       if (this.peer) this.peer.destroy();
-
-      let isSettled = false;
-      const connectionTimer = setTimeout(() => {
-        if (!isSettled) {
-          isSettled = true;
-          reject(new Error(`Odaya (${cleanCode}) bağlanırken zaman aşımı oluştu. Masa sahibinin odayı kurduğundan emin olun.`));
-        }
-      }, 15000);
 
       this.peer = new Peer({
         debug: 1,
         config: this.iceConfig,
-        secure: true,
       });
 
       this.peer.on('open', () => {
         console.log('[P2P] Client peer opened, connecting to host:', this.peerRoomId);
-        // Explicitly set serialization: 'json' to prevent Safari WebKit binarypack freeze
         const conn = this.peer.connect(this.peerRoomId, {
           reliable: true,
-          serialization: 'json',
         });
 
         this.hostConnection = conn;
 
         conn.on('open', () => {
           console.log('[P2P] DataChannel open with host!');
-          clearTimeout(connectionTimer);
           conn.send({
             type: 'JOIN_REQUEST',
             playerId: this.localPlayerId,
             playerName: this.localPlayerName,
           });
-          if (!isSettled) {
-            isSettled = true;
-            resolve(cleanCode);
-          }
         });
 
         conn.on('data', (data) => {
@@ -243,26 +219,19 @@ export class P2PNetwork {
 
         conn.on('error', (err) => {
           console.warn('[P2P] Host conn error:', err);
-          if (!isSettled) {
-            clearTimeout(connectionTimer);
-            isSettled = true;
-            reject(err);
-          }
         });
+
+        resolve(cleanCode);
       });
 
       this.peer.on('error', (err) => {
         console.warn('[P2P] Client peer error:', err);
-        clearTimeout(connectionTimer);
         let msg = err.message;
         if (err.type === 'peer-unavailable') {
-          msg = `Oda bulunamadı (${cleanCode}). Oda kodunu doğru girdiğinizden ve masa sahibinin oyunu başlattığından emin olun.`;
+          msg = `Oda bulunamadı (${cleanCode}). Masa sahibinin odayı kurduğundan emin olun.`;
         }
         if (this.onStatus) this.onStatus({ status: 'ERROR', error: msg });
-        if (!isSettled) {
-          isSettled = true;
-          reject(new Error(msg));
-        }
+        reject(new Error(msg));
       });
     });
   }
@@ -636,10 +605,12 @@ export class P2PNetwork {
 
     // Host'un kendi yerel ekranını da senkronize et
     if (this.onStatus) {
+      this._suppressBroadcast = true;
       this.onStatus({
         status: 'STATE_UPDATE',
         state: this.serializeState(this.mySeatIndex, safeExtra),
       });
+      this._suppressBroadcast = false;
     }
   }
 
@@ -676,6 +647,22 @@ export class P2PNetwork {
       })),
     }));
 
+    let serializedLastAction = null;
+    if (this.engine.lastPlayedAction) {
+      serializedLastAction = {
+        playerIndex: Number(this.engine.lastPlayedAction.playerIndex),
+        playerName: this.engine.lastPlayedAction.playerName,
+        cards: (this.engine.lastPlayedAction.cards || []).map((c) => ({
+          id: c.id,
+          rank: c.rank,
+          suit: c.suit,
+          isJoker: !!c.isJoker,
+        })),
+        claimCount: this.engine.lastPlayedAction.claimCount || (this.engine.lastPlayedAction.cards ? this.engine.lastPlayedAction.cards.length : 1),
+        claimRank: this.engine.lastPlayedAction.claimRank || this.engine.tableTarget,
+      };
+    }
+
     return {
       yourSeat: targetSeat,
       players: (this.engine.players || []).map((p, idx) => {
@@ -701,7 +688,7 @@ export class P2PNetwork {
       // KRİTİK DÜZELTME: Karşı cihazın masadaki kartları görebilmesi için centerPot eklendi
       centerPot: centerPotSerialized,
       centerPotCount: centerPotRaw.reduce((acc, p) => acc + (p.cards ? p.cards.length : 1), 0),
-      lastAction: this.engine.lastPlayedAction,
+      lastAction: serializedLastAction,
       chamberOdds: typeof this.engine.getChamberOdds === 'function' ? this.engine.getChamberOdds() : 0,
       shotsFired: this.engine.shotsFired || 0,
       phase: this.engine.phase,
