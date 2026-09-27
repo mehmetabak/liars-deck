@@ -1,0 +1,270 @@
+// Liar's Deck & Russian Roulette Core Game Engine
+
+export const RANKS = {
+  ACE: 'A',
+  KING: 'K',
+  QUEEN: 'Q',
+  JOKER: 'JOKER',
+};
+
+export const SUITS = ['♠', '♥', '♣', '♦'];
+
+export class GameEngine {
+  constructor() {
+    this.players = []; // { id, name, isBot, botType, seat, hand: [], lives: 2, isDead: false }
+    this.currentTurnIndex = 0;
+    this.tableTarget = RANKS.ACE; // Current round claim target
+    this.centerPot = []; // { playerIndex, cards: [], claimCount, claimRank }
+    this.lastPlayedAction = null;
+
+    // Russian Roulette Chamber
+    this.chamberTotal = 6;
+    this.chamberSlot = 0;
+    this.bulletSlot = 0; // Where the live round is (0..5)
+    this.shotsFired = 0;
+
+    this.roundNumber = 1;
+    this.phase = 'LOBBY'; // LOBBY, PLAYING, CHALLENGE_REVEAL, ROULETTE_TENSION, GAME_OVER
+    this.pendingShooterIndex = null;
+    this.onStateChange = null;
+  }
+
+  // Initialize a new match with 3 or 4 players (mix of humans and bots)
+  startNewGame(playerList, startingLives = 2) {
+    this.startingLives = Math.max(1, Math.min(2, Number(startingLives) || 2));
+    this.players = playerList.map((p, idx) => ({
+      id: p.id || `player_${idx}`,
+      name: p.name || `Oyuncu ${idx + 1}`,
+      isBot: !!p.isBot,
+      botType: p.botType || 'BALANCED',
+      seat: idx,
+      hand: [],
+      lives: this.startingLives, // 1 or 2 lives as selected
+      isDead: false,
+    }));
+
+    this.roundNumber = 1;
+    this.resetChamber();
+    this.startNewRound();
+  }
+
+  resetChamber() {
+    this.chamberSlot = 0;
+    this.shotsFired = 0;
+    this.bulletSlot = Math.floor(Math.random() * this.chamberTotal);
+  }
+
+  // Get current odds of bullet firing (e.g., "1/6", "1/5", "1/2")
+  getChamberOdds() {
+    const remainingChambers = this.chamberTotal - this.shotsFired;
+    return `1/${Math.max(1, remainingChambers)}`;
+  }
+
+  // Start a fresh round with new target and freshly dealt cards
+  startNewRound() {
+    // Pick random target between ACE, KING, QUEEN
+    const targets = [RANKS.ACE, RANKS.KING, RANKS.QUEEN];
+    this.tableTarget = targets[Math.floor(Math.random() * targets.length)];
+
+    this.centerPot = [];
+    this.lastPlayedAction = null;
+    this.dealHands();
+    this.phase = 'PLAYING';
+
+    // Find next alive player for turn
+    this.advanceToNextAlivePlayer(false);
+    this.notifyState({ isNewRound: true });
+  }
+
+  // Create full deck and distribute to alive players
+  dealHands() {
+    let deck = [];
+
+    // 6 Aces, 6 Kings, 6 Queens, 2 Jokers
+    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.ACE, suit: SUITS[i % 4], isJoker: false, id: `A_${i}` });
+    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.KING, suit: SUITS[i % 4], isJoker: false, id: `K_${i}` });
+    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.QUEEN, suit: SUITS[i % 4], isJoker: false, id: `Q_${i}` });
+    deck.push({ rank: RANKS.JOKER, suit: '★', isJoker: true, id: 'J_1' });
+    deck.push({ rank: RANKS.JOKER, suit: '★', isJoker: true, id: 'J_2' });
+
+    // Shuffle deck
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+
+    // Deal 5 cards each to alive players
+    this.players.forEach(p => {
+      if (!p.isDead) {
+        p.hand = deck.splice(0, 5);
+      } else {
+        p.hand = [];
+      }
+    });
+  }
+
+  // A player places 1-3 cards face down with a claim
+  playCards(playerIndex, cardIds) {
+    if (this.phase !== 'PLAYING' || this.currentTurnIndex !== playerIndex) return false;
+
+    const player = this.players[playerIndex];
+    if (!player || player.isDead) return false;
+
+    if (!cardIds || cardIds.length === 0 || cardIds.length > 3) return false;
+
+    // Extract cards from player hand
+    const playedCards = [];
+    player.hand = player.hand.filter(c => {
+      if (cardIds.includes(c.id)) {
+        playedCards.push(c);
+        return false;
+      }
+      return true;
+    });
+
+    const action = {
+      playerIndex,
+      playerName: player.name,
+      cards: playedCards,
+      claimCount: playedCards.length,
+      claimRank: this.tableTarget,
+    };
+
+    this.centerPot.push(action);
+    this.lastPlayedAction = action;
+
+    // Advance turn to next player
+    this.advanceToNextAlivePlayer(true);
+    this.notifyState();
+    return true;
+  }
+
+  // Call "LIAR!" on the previous player
+  callLiar(challengerIndex) {
+    if (this.phase !== 'PLAYING' || this.currentTurnIndex !== challengerIndex) return false;
+    if (!this.lastPlayedAction) return false;
+
+    const challenger = this.players[challengerIndex];
+    const accused = this.players[this.lastPlayedAction.playerIndex];
+
+    this.phase = 'CHALLENGE_REVEAL';
+
+    // Verify if accused lied
+    const playedCards = this.lastPlayedAction.cards;
+    const isBluff = playedCards.some(c => !c.isJoker && c.rank !== this.tableTarget);
+
+    let shooterIndex = null;
+    let challengeResult = {};
+
+    if (isBluff) {
+      // Accused bluffed and got CAUGHT!
+      shooterIndex = this.lastPlayedAction.playerIndex;
+      challengeResult = {
+        wasBluff: true,
+        shooterIndex,
+        accusedIndex: shooterIndex,
+        accusedName: accused.name,
+        challengerIndex,
+        challengerName: challenger.name,
+        revealedCards: playedCards,
+        tableTarget: this.tableTarget,
+        message: `${accused.name} YALAN SÖYLEDİ! BLÖF YAKALANDI!`,
+      };
+    } else {
+      // Accused was telling the truth! Challenger made a false accusation!
+      shooterIndex = challengerIndex;
+      challengeResult = {
+        wasBluff: false,
+        shooterIndex,
+        accusedIndex: this.lastPlayedAction.playerIndex,
+        accusedName: accused.name,
+        challengerIndex,
+        challengerName: challenger.name,
+        revealedCards: playedCards,
+        tableTarget: this.tableTarget,
+        message: `${accused.name} DOĞRU SÖYLÜYORDU! ${challenger.name} CEZALANDIRILACAK!`,
+      };
+    }
+
+    this.pendingShooterIndex = shooterIndex;
+    this.notifyState({ challengeResult });
+    return challengeResult;
+  }
+
+  // Execute Russian roulette trigger pull for pending shooter
+  pullRouletteTrigger() {
+    if (this.pendingShooterIndex === null) return null;
+
+    const shooter = this.players[this.pendingShooterIndex];
+    const isBulletFired = (this.chamberSlot === this.bulletSlot);
+
+    this.shotsFired++;
+    this.chamberSlot++;
+
+    let result = {
+      shooterIndex: this.pendingShooterIndex,
+      shooterName: shooter.name,
+      isBang: isBulletFired,
+      livesRemaining: shooter.lives,
+      isDead: false,
+    };
+
+    if (isBulletFired) {
+      // BANG! Bullet hits
+      shooter.lives--;
+      result.livesRemaining = shooter.lives;
+
+      if (shooter.lives <= 0) {
+        shooter.isDead = true;
+        result.isDead = true;
+      }
+
+      // Gun needs reloading and respinning after a live bullet fired
+      this.resetChamber();
+    }
+
+    // Check if game is over (only 1 player alive)
+    const alivePlayers = this.players.filter(p => !p.isDead);
+    if (alivePlayers.length <= 1) {
+      this.phase = 'GAME_OVER';
+      result.winner = alivePlayers[0] || null;
+    } else {
+      // Reset for next round
+      this.pendingShooterIndex = null;
+    }
+
+    this.notifyState({ rouletteResult: result });
+    return result;
+  }
+
+  advanceToNextAlivePlayer(fromCurrent = true) {
+    const total = this.players.length;
+    let next = fromCurrent ? (this.currentTurnIndex + 1) % total : this.currentTurnIndex;
+    let attempts = 0;
+
+    while (this.players[next].isDead && attempts < total) {
+      next = (next + 1) % total;
+      attempts++;
+    }
+
+    this.currentTurnIndex = next;
+  }
+
+  notifyState(extraData = {}) {
+    if (this.onStateChange) {
+      this.onStateChange({
+        players: this.players,
+        currentTurnIndex: this.currentTurnIndex,
+        tableTarget: this.tableTarget,
+        centerPotCount: this.centerPot.reduce((acc, p) => acc + p.cards.length, 0),
+        lastAction: this.lastPlayedAction,
+        chamberOdds: this.getChamberOdds(),
+        shotsFired: this.shotsFired,
+        phase: this.phase,
+        pendingShooterIndex: this.pendingShooterIndex,
+        startingLives: this.startingLives || 2,
+        ...extraData,
+      });
+    }
+  }
+}
