@@ -1216,7 +1216,9 @@ class AppController {
           hand = (p.hand && p.hand.length > 0) ? p.hand : existingHand;
         } else {
           // Opponents: show card-back placeholders with correct count
-          hand = new Array(p.cardCount || 0).fill({ rank: '?', suit: '?', id: `hidden_${p.seat}` });
+          hand = Array.from({ length: p.cardCount || 0 }, (_, i) => ({
+            rank: '?', suit: '?', id: `hidden_${p.seat}_${i}`,
+          }));
         }
         return {
           id: p.id,
