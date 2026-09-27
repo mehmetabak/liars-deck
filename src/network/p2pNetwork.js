@@ -27,7 +27,6 @@ export class P2PNetwork {
       { seat: 3, type: 'BOT', id: 'bot_3', name: 'Bot Mert (Dengesiz)', botType: 'WILDCARD' },
     ];
 
-    // Global free Google and Twilio STUN servers for WebRTC traversal
     this.iceConfig = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
@@ -49,12 +48,10 @@ export class P2PNetwork {
       this.connections.clear();
       this.peerSeatMap.clear();
 
-      // Clean 4-digit code (e.g., 7824 or user code)
       const rawCode = customCode ? customCode.trim().toUpperCase() : String(Math.floor(1000 + Math.random() * 9000));
       this.displayRoomCode = rawCode;
       this.peerRoomId = `ld_bluff_${rawCode.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
 
-      // Initialize room slots
       this.roomSlots = [
         { seat: 0, type: 'HOST', id: this.localPlayerId, name: this.localPlayerName, isReady: true },
         { seat: 1, type: 'EMPTY', id: null, name: 'Boş Koltuk', botType: null },
@@ -113,7 +110,6 @@ export class P2PNetwork {
         if (seat !== undefined && this.roomSlots[seat]) {
           const playerName = this.roomSlots[seat].name;
           if (!this.isGameRunning) {
-            // Revert slot to EMPTY in lobby
             this.roomSlots[seat] = { seat, type: 'EMPTY', id: null, name: 'Boş Koltuk', botType: null };
             this.broadcastLobbyUpdate();
             if (this.onStatus) {
@@ -125,7 +121,6 @@ export class P2PNetwork {
               });
             }
           } else {
-            // Replace with bot in active game so round never gets stuck
             if (this.engine && this.engine.players && this.engine.players[seat]) {
               const p = this.engine.players[seat];
               p.isBot = true;
@@ -183,13 +178,6 @@ export class P2PNetwork {
           reject(err);
         });
 
-        // Timeout fallback if host doesn't respond
-        setTimeout(() => {
-          if (!this.mySeatIndex && !this.isGameRunning && (!this.roomSlots || this.roomSlots.length === 0)) {
-            // Still waiting
-          }
-        }, 8000);
-
         resolve(cleanCode);
       });
 
@@ -204,12 +192,10 @@ export class P2PNetwork {
     });
   }
 
-  // Host handling message from a client
   handleClientMessage(peerId, msg) {
     if (!msg || !msg.type) return;
 
     if (msg.type === 'JOIN_REQUEST') {
-      // Find open seat: prioritize EMPTY slots, then BOT slots (except seat 0)
       let openSeat = this.roomSlots.findIndex((s, idx) => idx > 0 && s.type === 'EMPTY');
       if (openSeat === -1) {
         openSeat = this.roomSlots.findIndex((s, idx) => idx > 0 && s.type === 'BOT');
@@ -218,14 +204,12 @@ export class P2PNetwork {
       const conn = this.connections.get(peerId);
 
       if (openSeat === -1) {
-        // Room is full
         if (conn) {
           conn.send({ type: 'JOIN_REJECTED', reason: 'Oda dolu (Maksimum 4 oyuncu).' });
         }
         return;
       }
 
-      // Assign seat
       this.roomSlots[openSeat] = {
         seat: openSeat,
         type: 'PLAYER',
@@ -246,10 +230,8 @@ export class P2PNetwork {
         });
       }
 
-      // Sync updated lobby with all connected clients
       this.broadcastLobbyUpdate();
 
-      // Notify local host UI
       if (this.onStatus) {
         this.onStatus({
           status: 'LOBBY_UPDATE',
@@ -259,7 +241,6 @@ export class P2PNetwork {
         });
       }
     } else if (msg.type === 'CLIENT_ACTION') {
-      // Execute game action on Host authoritative engine
       const { actionType, payload } = msg;
       if (actionType === 'PLAY_CARDS') {
         this.engine.playCards(payload.seatIndex, payload.cardIds);
@@ -272,7 +253,6 @@ export class P2PNetwork {
     }
   }
 
-  // Client handling message from Host
   handleHostMessage(msg) {
     if (!msg || !msg.type) return;
 
@@ -325,7 +305,6 @@ export class P2PNetwork {
     }
   }
 
-  // Host: add a bot to a specific seat slot
   addBotToSlot(seatIndex, botType = 'GAMBLER', botName) {
     if (!this.isHost || seatIndex <= 0 || seatIndex >= 4) return;
     const names = {
@@ -355,7 +334,6 @@ export class P2PNetwork {
     }
   }
 
-  // Host: remove a bot or clear a slot
   removeBotFromSlot(seatIndex) {
     if (!this.isHost || seatIndex <= 0 || seatIndex >= 4) return;
     const oldName = this.roomSlots[seatIndex].name;
@@ -378,7 +356,6 @@ export class P2PNetwork {
     }
   }
 
-  // Host: set starting lives (1 vs 2)
   setStartingLives(lives) {
     if (!this.isHost) return;
     this.startingLives = Math.max(1, Math.min(2, Number(lives) || 2));
@@ -392,7 +369,6 @@ export class P2PNetwork {
     }
   }
 
-  // Host: broadcast current staging room state to all peers
   broadcastLobbyUpdate() {
     if (!this.isHost) return;
     this.connections.forEach((conn) => {
@@ -406,11 +382,9 @@ export class P2PNetwork {
     });
   }
 
-  // Host: start the game with the current slots
   startGame() {
     if (!this.isHost) return null;
 
-    // Fill any empty slots with default bots so all 4 seats are full
     const defaultBots = [
       { name: 'Bot Ali (Kumarbaz)', botType: 'GAMBLER' },
       { name: 'Bot Zeynep (Analist)', botType: 'ANALYST' },
@@ -436,19 +410,21 @@ export class P2PNetwork {
       isBot: slot.type === 'BOT',
       botType: slot.botType || 'BALANCED',
       seat: idx,
+      seatIndex: idx,
     }));
 
     this.isGameRunning = true;
-    // Block broadcastState during init so engine.notifyState
-    // doesn't send STATE_UPDATE before GAME_STARTED reaches clients
     this._suppressBroadcast = true;
     this.engine.startNewGame(playerList, this.startingLives);
     this._suppressBroadcast = false;
 
-    // Broadcast GAME_STARTED with synchronized players and starting lives
     this.connections.forEach((conn) => {
       if (conn.open) {
-        const seat = this.peerSeatMap.get(conn.peer);
+        let seat = this.peerSeatMap.get(conn.peer);
+        if (seat === undefined) {
+          const slot = this.roomSlots.find((s) => s.peerId === conn.peer);
+          seat = slot ? slot.seat : 1;
+        }
         conn.send({
           type: 'GAME_STARTED',
           playerList: playerList,
@@ -473,12 +449,8 @@ export class P2PNetwork {
   // Host broadcasts current authoritative state to all peers
   broadcastState(extraData = {}) {
     if (!this.isHost) return;
-    // Suppress during game initialization to prevent race with GAME_STARTED
     if (this._suppressBroadcast) return;
 
-    // CRITICAL: Only pass safe event-specific keys to serializeState.
-    // Do NOT pass raw engine data (players, currentTurnIndex, etc.) — those
-    // would override the hand-hiding serialization and expose all cards.
     const safeExtra = {};
     if (extraData.challengeResult) safeExtra.challengeResult = extraData.challengeResult;
     if (extraData.rouletteResult) safeExtra.rouletteResult = extraData.rouletteResult;
@@ -486,16 +458,40 @@ export class P2PNetwork {
 
     this.connections.forEach((conn) => {
       if (conn.open) {
-        const seat = this.peerSeatMap.get(conn.peer);
+        // 1. ÖNCELİK: peerSeatMap'ten koltuğu al
+        let seat = this.peerSeatMap.get(conn.peer);
+
+        // 2. ÖNCELİK (Fallback): Eşleşme yoksa roomSlots içindeki peerId üzerinden bul
+        if (seat === undefined) {
+          const slot = this.roomSlots.find((s) => s.peerId === conn.peer);
+          if (slot) {
+            seat = slot.seat;
+            this.peerSeatMap.set(conn.peer, seat);
+          }
+        }
+
+        // 3. ÖNCELİK: Hâlâ bulunamadıysa bağlı olan ilk misafir oyuncu koltuğuna ver (Host koltuğu 0'a düşmeyi engeller)
+        if (seat === undefined) {
+          const playerSlot = this.roomSlots.find((s) => s.type === 'PLAYER' && s.seat !== 0);
+          seat = playerSlot ? playerSlot.seat : 1;
+        }
+
         conn.send({
           type: 'STATE_UPDATE',
           state: this.serializeState(seat, safeExtra),
         });
       }
     });
+
+    // Host'un kendi yerel ekranını da senkronize et
+    if (this.onStatus) {
+      this.onStatus({
+        status: 'STATE_UPDATE',
+        state: this.serializeState(this.mySeatIndex, safeExtra),
+      });
+    }
   }
 
-  // Send an action to host (if client) or execute directly (if host or solo)
   sendAction(actionType, payload) {
     if (this.isHost || !this.hostConnection) {
       if (actionType === 'PLAY_CARDS') {
@@ -516,24 +512,46 @@ export class P2PNetwork {
   }
 
   serializeState(forSeatIndex = this.mySeatIndex, extraData = {}) {
-    return {
-      players: this.engine.players.map(p => ({
-        id: p.id,
-        name: p.name,
-        isBot: p.isBot,
-        seat: p.seat,
-        cardCount: p.hand ? p.hand.length : 0,
-        // Hand cards are strictly secret: only the owner receives their own card array
-        hand: p.seat === forSeatIndex ? p.hand : [],
-        lives: p.lives,
-        isDead: p.isDead,
+    const targetSeat = Number(forSeatIndex);
+
+    // Ortadaki kartların kopyasını hazırla (blöf bozulmaması için kapalı olarak aktarılır)
+    const centerPotRaw = this.engine.centerPot || [];
+    const centerPotSerialized = centerPotRaw.map((potEntry) => ({
+      ...potEntry,
+      cards: (potEntry.cards || []).map((c) => ({
+        id: c.id,
+        // Kartın arkasını göstermek ve masada animasyonun çalışması için
+        hidden: true,
       })),
+    }));
+
+    return {
+      players: (this.engine.players || []).map((p, idx) => {
+        // p.seat ya da p.seatIndex fark etmeksizin doğru index'i al
+        const pSeat = Number(p.seat !== undefined ? p.seat : (p.seatIndex !== undefined ? p.seatIndex : idx));
+        const isOwner = pSeat === targetSeat;
+
+        return {
+          id: p.id,
+          name: p.name,
+          isBot: p.isBot,
+          seat: pSeat,
+          seatIndex: pSeat,
+          cardCount: p.hand ? p.hand.length : 0,
+          // Sadece bu cihazın sahibi olan oyuncu kendi açık kartlarını görebilir
+          hand: isOwner ? (p.hand || []) : [],
+          lives: p.lives,
+          isDead: p.isDead,
+        };
+      }),
       currentTurnIndex: this.engine.currentTurnIndex,
       tableTarget: this.engine.tableTarget,
-      centerPotCount: this.engine.centerPot.reduce((acc, p) => acc + p.cards.length, 0),
+      // KRİTİK DÜZELTME: Karşı cihazın masadaki kartları görebilmesi için centerPot eklendi
+      centerPot: centerPotSerialized,
+      centerPotCount: centerPotRaw.reduce((acc, p) => acc + (p.cards ? p.cards.length : 1), 0),
       lastAction: this.engine.lastPlayedAction,
-      chamberOdds: this.engine.getChamberOdds(),
-      shotsFired: this.engine.shotsFired,
+      chamberOdds: typeof this.engine.getChamberOdds === 'function' ? this.engine.getChamberOdds() : 0,
+      shotsFired: this.engine.shotsFired || 0,
       phase: this.engine.phase,
       pendingShooterIndex: this.engine.pendingShooterIndex,
       startingLives: this.engine.startingLives || this.startingLives || 2,
