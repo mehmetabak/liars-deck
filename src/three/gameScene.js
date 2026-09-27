@@ -23,8 +23,19 @@ export class GameScene {
     ];
 
     this.seatAngles = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
+    this.localSeatIndex = 0;
 
     this.init();
+  }
+
+  setLocalSeat(seatIndex) {
+    this.localSeatIndex = Number(seatIndex) || 0;
+  }
+
+  getVisualSeatIndex(actualSeatIndex) {
+    const actual = Number(actualSeatIndex) || 0;
+    const local = Number(this.localSeatIndex) || 0;
+    return (actual - local + 4) % 4;
   }
 
   get revolver() {
@@ -46,7 +57,7 @@ export class GameScene {
     this.scene.fog = new THREE.FogExp2(0x0a100d, 0.005);
 
     // 2. Camera (Elevated angle to fully frame the poker table above bottom UI)
-    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.45, 60);
     this.camera.position.set(0, 7.2, 4.4);
     this.camera.lookAt(0, 0.15, -0.75);
 
@@ -188,7 +199,7 @@ export class GameScene {
 
       ctx.fillStyle = '#ffeaa7';
       ctx.font = 'bold 18px "Courier New", monospace';
-      ctx.fillText(idx === 0 ? 'PLAYER ZONE' : `BOT SEAT ${idx}`, 0, 325);
+      ctx.fillText(`SEAT ${idx + 1}`, 0, 325);
       ctx.restore();
     });
 
@@ -319,9 +330,8 @@ export class GameScene {
     });
 
     // 1. Felt Playing Surface with Emerald Velvet Texture
-    // Reduced to 2.55 radius so the wooden racetrack is wide, prominent, and clearly visible!
     const feltTexture = this.createProceduralFeltTexture();
-    const feltGeo = new THREE.CylinderGeometry(2.55, 2.55, 0.22, 64);
+    const feltGeo = new THREE.CylinderGeometry(2.55, 2.55, 0.20, 64);
     const feltMat = new THREE.MeshStandardMaterial({
       map: feltTexture,
       roughness: 0.82,
@@ -329,21 +339,33 @@ export class GameScene {
     });
     const feltMesh = new THREE.Mesh(feltGeo, feltMat);
     feltMesh.receiveShadow = true;
-    feltMesh.position.y = -0.11;
+    feltMesh.position.y = -0.098; // Top surface at y = +0.002
     this.tableGroup.add(feltMesh);
 
     // 2. Carved Brass/Gold Bevel Lip between Felt & Wood Racetrack
-    const feltBevelGeo = new THREE.TorusGeometry(2.56, 0.025, 12, 64);
+    const feltBevelGeo = new THREE.TorusGeometry(2.54, 0.025, 12, 64);
     const feltBevel = new THREE.Mesh(feltBevelGeo, brassMat);
     feltBevel.rotation.x = Math.PI / 2;
-    feltBevel.position.y = 0.01;
+    feltBevel.position.y = 0.012;
     this.tableGroup.add(feltBevel);
 
-    // 3. Wide Luxury Mahogany Wood Racetrack (From radius 2.55 up to 3.85!)
-    // A huge, prominent polished wood surface where drinks, chips, and cards rest
-    const racetrackGeo = new THREE.CylinderGeometry(3.9, 3.85, 0.26, 64);
+    // 3. Wide Luxury Mahogany Wood Racetrack (From radius 2.50 up to 3.88!)
+    // Annular ring geometry with an empty center hole: NO wood geometry sits
+    // beneath the green felt, completely eliminating Z-fighting on mobile GPUs!
+    const racetrackShape = new THREE.Shape();
+    racetrackShape.absarc(0, 0, 3.88, 0, Math.PI * 2, false);
+    const racetrackHole = new THREE.Path();
+    racetrackHole.absarc(0, 0, 2.50, 0, Math.PI * 2, true);
+    racetrackShape.holes.push(racetrackHole);
+
+    const racetrackGeo = new THREE.ExtrudeGeometry(racetrackShape, {
+      depth: 0.24,
+      bevelEnabled: false,
+      curveSegments: 64,
+    });
+    racetrackGeo.rotateX(Math.PI / 2);
     const racetrack = new THREE.Mesh(racetrackGeo, woodMat);
-    racetrack.position.y = -0.13;
+    racetrack.position.y = 0.0;
     racetrack.receiveShadow = true;
     this.tableGroup.add(racetrack);
 
@@ -992,7 +1014,8 @@ export class GameScene {
   // Smoothly lift shooter's revolver from their desk and aim it right at their head!
   aimRevolverAt(seatIndex = 0, duration = 0.8) {
     this.activeShooterSeat = seatIndex;
-    const rev = this.revolvers[seatIndex];
+    const visualSeat = this.getVisualSeatIndex(seatIndex);
+    const rev = this.revolvers[visualSeat];
     if (!rev) return;
 
     const startPos = rev.group.position.clone();
@@ -1029,7 +1052,8 @@ export class GameScene {
 
   // Fast spinning of the active shooter's 6-shot cylinder
   spinCylinderAnimation(duration = 1.0, seatIndex = this.activeShooterSeat) {
-    const rev = this.revolvers[seatIndex];
+    const visualSeat = this.getVisualSeatIndex(seatIndex);
+    const rev = this.revolvers[visualSeat];
     if (!rev || !rev.cylinderMesh) return;
     const startTime = performance.now();
     const totalRotation = Math.PI * 14 + (Math.random() * Math.PI * 2);
@@ -1051,14 +1075,16 @@ export class GameScene {
 
   // Cock the hammer back with a mechanical jerk
   cockHammerAnimation(seatIndex = this.activeShooterSeat) {
-    const rev = this.revolvers[seatIndex];
+    const visualSeat = this.getVisualSeatIndex(seatIndex);
+    const rev = this.revolvers[visualSeat];
     if (!rev || !rev.hammerMesh) return;
     rev.hammerMesh.rotation.x = -Math.PI / 5;
   }
 
   // Release the hammer forward (Dry click or Gunshot)
   releaseHammerAnimation(isBang = false, seatIndex = this.activeShooterSeat) {
-    const rev = this.revolvers[seatIndex];
+    const visualSeat = this.getVisualSeatIndex(seatIndex);
+    const rev = this.revolvers[visualSeat];
     if (!rev || !rev.hammerMesh) return;
     rev.hammerMesh.rotation.x = 0;
 
@@ -1080,7 +1106,8 @@ export class GameScene {
 
   // Muzzle flash explosion, smoke particles and violent recoil against the head
   triggerMuzzleFlash(seatIndex = this.activeShooterSeat) {
-    const rev = this.revolvers[seatIndex];
+    const visualSeat = this.getVisualSeatIndex(seatIndex);
+    const rev = this.revolvers[visualSeat];
     if (!rev || !this.muzzleFlashLight) return;
 
     // Calculate muzzle world coordinate (muzzle tip is at local z = 0.485, y = 0.086)
@@ -1110,7 +1137,8 @@ export class GameScene {
 
   // Smoothly lower/drop revolver back to its desk position
   animateRevolverToDesk(seatIndex, isDropped = false) {
-    const rev = this.revolvers[seatIndex];
+    const visualSeat = this.getVisualSeatIndex(seatIndex);
+    const rev = this.revolvers[visualSeat];
     if (!rev) return;
 
     const startPos = rev.group.position.clone();
@@ -1239,7 +1267,8 @@ export class GameScene {
 
   // Put 3D cards face-down onto the table when played
   addPlayedCardsToTable(cardsInput, seatIndex) {
-    const fromPos = this.seatPositions[seatIndex] || this.seatPositions[0];
+    const visualSeat = this.getVisualSeatIndex(seatIndex);
+    const fromPos = this.seatPositions[visualSeat] || this.seatPositions[0];
     const cardBackTexture = this.createCardBackTexture();
 
     // Support both an array of card objects or a number
@@ -1382,6 +1411,34 @@ export class GameScene {
       this.scene.remove(card);
     });
     this.tableCards = [];
+  }
+
+  // Synchronize table cards for mid-round reconnecting players
+  syncTableCards(potCardsCount = 0) {
+    const current = this.tableCards.length;
+    const diff = Number(potCardsCount) - current;
+    if (diff <= 0) return;
+    const cardBackTexture = this.createCardBackTexture();
+    for (let i = 0; i < diff; i++) {
+      const cardGeo = new THREE.BoxGeometry(0.68, 0.02, 1.02);
+      const cardMat = new THREE.MeshStandardMaterial({
+        map: cardBackTexture,
+        roughness: 0.35,
+        metalness: 0.1,
+      });
+      const card = new THREE.Mesh(cardGeo, cardMat);
+      card.castShadow = true;
+      card.receiveShadow = true;
+      const stackIndex = this.tableCards.length;
+      card.position.set(
+        (Math.random() - 0.5) * 0.9,
+        0.045 + stackIndex * 0.024,
+        (Math.random() - 0.5) * 0.8 + 0.15
+      );
+      card.rotation.y = (Math.random() - 0.5) * 0.8;
+      this.scene.add(card);
+      this.tableCards.push(card);
+    }
   }
 
   // Generate crisp procedural card face texture with full Balatro aesthetics
@@ -1558,20 +1615,21 @@ export class GameScene {
     let targetLook = new THREE.Vector3(0, 0.15, -0.75);
 
     if (mode === 'roulette') {
-      if (seatIndex === 0) {
+      const visualSeat = this.getVisualSeatIndex(seatIndex);
+      if (visualSeat === 0) {
         // Player (YOU) - Direct intense POV looking down the barrel at your face
         targetPos = new THREE.Vector3(0, 1.9, 3.2);
         targetLook = new THREE.Vector3(0, 1.05, 2.15);
-      } else if (seatIndex === 1) {
-        // Bot Ali (West) - Cinematic framing of Bot Ali holding gun to his head
+      } else if (visualSeat === 1) {
+        // Left (West) - Cinematic framing
         targetPos = new THREE.Vector3(-0.9, 1.8, 1.3);
         targetLook = new THREE.Vector3(-2.35, 1.05, 0.0);
-      } else if (seatIndex === 2) {
-        // Bot Zeynep (North) - Cinematic framing of Bot Zeynep holding gun to her head
+      } else if (visualSeat === 2) {
+        // Top (North) - Cinematic framing
         targetPos = new THREE.Vector3(0.0, 1.8, -0.9);
         targetLook = new THREE.Vector3(0.0, 1.05, -2.35);
-      } else if (seatIndex === 3) {
-        // Bot Mert (East) - Cinematic framing of Bot Mert holding gun to his head
+      } else if (visualSeat === 3) {
+        // Right (East) - Cinematic framing
         targetPos = new THREE.Vector3(0.9, 1.8, 1.3);
         targetLook = new THREE.Vector3(2.35, 1.05, 0.0);
       }

@@ -13,11 +13,14 @@ export class P2PNetwork {
     this.connections = new Map(); // peerId -> DataConnection
     this.peerSeatMap = new Map(); // peerId -> seatIndex
     this.hostConnection = null;
-    this.localPlayerId = 'p_' + Math.random().toString(36).substring(2, 9);
+    this.localPlayerId = this.getOrCreatePlayerId();
     this.localPlayerName = 'Oyuncu';
     this.mySeatIndex = 0;
     this.startingLives = 2;
     this.isGameRunning = false;
+    this._manualLeave = false;
+    this._isReconnecting = false;
+    this._reconnectAttempts = 0;
 
     // 4 Room Staging Slots
     this.roomSlots = [
@@ -35,6 +38,20 @@ export class P2PNetwork {
         { urls: 'stun:global.stun.twilio.com:3478' }
       ]
     };
+  }
+
+  // Stable persistent player ID across page reloads and disconnects
+  getOrCreatePlayerId() {
+    try {
+      let id = localStorage.getItem('liars_deck_player_id');
+      if (!id) {
+        id = 'p_' + Math.random().toString(36).substring(2, 9);
+        localStorage.setItem('liars_deck_player_id', id);
+      }
+      return id;
+    } catch (e) {
+      return 'p_' + Math.random().toString(36).substring(2, 9);
+    }
   }
 
   // Create a new room as Host
@@ -82,10 +99,17 @@ export class P2PNetwork {
         this.handleIncomingClient(conn);
       });
 
+      this.peer.on('disconnected', () => {
+        console.log('[P2P] Host peer disconnected from signalling server. Reconnecting...');
+        if (this.peer && !this.peer.destroyed) {
+          this.peer.reconnect();
+        }
+      });
+
       this.peer.on('error', (err) => {
         let userMsg = err.message;
         if (err.type === 'unavailable-id') {
-          userMsg = 'Bu oda kodu şu anda kullanımda. Lütfen başka bir kod deneyin veya rastgele oda açın.';
+          userMsg = 'Bu oda kodu şu anda kullanımda veya yeni kapandı. Lütfen 3-5 saniye sonra tekrar deneyin.';
         }
         if (this.onStatus) this.onStatus({ status: 'ERROR', error: userMsg });
         reject(new Error(userMsg));
@@ -171,7 +195,12 @@ export class P2PNetwork {
         });
 
         conn.on('close', () => {
-          if (this.onStatus) this.onStatus({ status: 'HOST_DISCONNECTED', message: 'Masa sahibi odadan ayrıldı veya bağlantı koptu.' });
+          console.log('[P2P] Host connection closed.');
+          if (!this._manualLeave) {
+            this.attemptHostReconnect();
+          } else {
+            if (this.onStatus) this.onStatus({ status: 'HOST_DISCONNECTED', message: 'Odadan ayrıldınız.' });
+          }
         });
 
         conn.on('error', (err) => {
@@ -196,12 +225,77 @@ export class P2PNetwork {
     if (!msg || !msg.type) return;
 
     if (msg.type === 'JOIN_REQUEST') {
+      const conn = this.connections.get(peerId);
+
+      // 1. RECONNECTION CHECK: Does this player already occupy a seat or engine slot?
+      let existingSeat = -1;
+      if (this.isGameRunning && this.engine && this.engine.players) {
+        existingSeat = this.engine.players.findIndex(p => p && p.id === msg.playerId);
+      }
+      if (existingSeat === -1) {
+        existingSeat = this.roomSlots.findIndex(s => s && s.id === msg.playerId);
+      }
+
+      if (existingSeat !== -1) {
+        console.log(`[P2P] Player reconnected to seat ${existingSeat}:`, msg.playerName);
+        this.peerSeatMap.set(peerId, existingSeat);
+        if (this.roomSlots[existingSeat]) {
+          this.roomSlots[existingSeat].peerId = peerId;
+          this.roomSlots[existingSeat].type = 'PLAYER';
+          this.roomSlots[existingSeat].name = msg.playerName || this.roomSlots[existingSeat].name;
+          this.roomSlots[existingSeat].isReady = true;
+        }
+        if (this.isGameRunning && this.engine && this.engine.players && this.engine.players[existingSeat]) {
+          const p = this.engine.players[existingSeat];
+          p.isBot = false;
+          p.botType = null;
+          if (msg.playerName) p.name = msg.playerName;
+        }
+
+        if (conn) {
+          conn.send({
+            type: 'JOIN_ACCEPTED',
+            seatIndex: existingSeat,
+            roomCode: this.displayRoomCode,
+            roomSlots: this.roomSlots,
+            startingLives: this.startingLives,
+            isReconnection: true,
+            isGameRunning: this.isGameRunning,
+          });
+
+          if (this.isGameRunning) {
+            conn.send({
+              type: 'GAME_STARTED',
+              seatIndex: existingSeat,
+              startingLives: this.startingLives,
+              state: this.serializeState(existingSeat),
+            });
+          }
+        }
+
+        if (!this.isGameRunning) {
+          this.broadcastLobbyUpdate();
+        } else {
+          this.broadcastState();
+        }
+
+        if (this.onStatus) {
+          this.onStatus({
+            status: this.isGameRunning ? 'PLAYER_RECONNECTED' : 'LOBBY_UPDATE',
+            seatIndex: existingSeat,
+            roomSlots: this.roomSlots,
+            startingLives: this.startingLives,
+            message: `${msg.playerName} odaya tekrar bağlandı!`,
+          });
+        }
+        return;
+      }
+
+      // 2. Normal new join: Find an empty or bot slot
       let openSeat = this.roomSlots.findIndex((s, idx) => idx > 0 && s.type === 'EMPTY');
       if (openSeat === -1) {
         openSeat = this.roomSlots.findIndex((s, idx) => idx > 0 && s.type === 'BOT');
       }
-
-      const conn = this.connections.get(peerId);
 
       if (openSeat === -1) {
         if (conn) {
@@ -565,7 +659,60 @@ export class P2PNetwork {
     };
   }
 
+  // Auto-reconnect retry loop on temporary connection loss
+  attemptHostReconnect() {
+    if (this._isReconnecting || !this.displayRoomCode || this._manualLeave) return;
+    this._isReconnecting = true;
+    this._reconnectAttempts = 0;
+    const maxAttempts = 6;
+
+    const retry = () => {
+      if (!this._isReconnecting || this._manualLeave) return;
+      this._reconnectAttempts++;
+      console.log(`[P2P] Attempting host reconnect (${this._reconnectAttempts}/${maxAttempts})...`);
+
+      if (this.onStatus) {
+        this.onStatus({
+          status: 'RECONNECTING',
+          attempt: this._reconnectAttempts,
+          maxAttempts: maxAttempts,
+          message: `Bağlantı koptu. Yeniden bağlanılıyor... (${this._reconnectAttempts}/${maxAttempts})`,
+        });
+      }
+
+      this.joinRoom(this.displayRoomCode, this.localPlayerName)
+        .then(() => {
+          console.log('[P2P] Reconnected to host successfully!');
+          this._isReconnecting = false;
+          if (this.onStatus) {
+            this.onStatus({
+              status: 'RECONNECTED',
+              message: 'Bağlantı başarıyla yeniden kuruldu!',
+            });
+          }
+        })
+        .catch((err) => {
+          console.warn(`[P2P] Reconnect attempt ${this._reconnectAttempts} failed:`, err);
+          if (this._reconnectAttempts < maxAttempts && this._isReconnecting && !this._manualLeave) {
+            setTimeout(retry, 2000);
+          } else {
+            this._isReconnecting = false;
+            if (this.onStatus) {
+              this.onStatus({
+                status: 'HOST_DISCONNECTED',
+                message: 'Masa sahibiyle bağlantı kurulamadı.',
+              });
+            }
+          }
+        });
+    };
+
+    setTimeout(retry, 1500);
+  }
+
   leaveRoom() {
+    this._manualLeave = true;
+    this._isReconnecting = false;
     if (this.hostConnection) {
       this.hostConnection.close();
       this.hostConnection = null;

@@ -116,6 +116,7 @@ class AppController {
   init() {
     // 1. Initialize Three.js 3D Scene
     this.scene = new GameScene(this.dom.canvasContainer);
+    this.scene.setLocalSeat(this.localSeatIndex);
 
     // 2. Setup Network
     this.network = new P2PNetwork(this.engine, this.onNetworkStatus.bind(this));
@@ -144,7 +145,7 @@ class AppController {
     if (!securityGate.isAuthenticated()) {
       this.openSecurityModal();
     } else {
-      this.openLobbyModal();
+      this.checkAndResumeSession(roomParam);
     }
   }
 
@@ -417,6 +418,8 @@ class AppController {
     if (this.dom.btnStagingLeaveHost) {
       this.dom.btnStagingLeaveHost.addEventListener('click', () => {
         soundEngine.playClick();
+        this.clearSession();
+        this.clearRoomUrl();
         this.network.leaveRoom();
         this.closeStagingModal();
         this.openLobbyModal();
@@ -426,6 +429,8 @@ class AppController {
     if (this.dom.btnStagingLeaveGuest) {
       this.dom.btnStagingLeaveGuest.addEventListener('click', () => {
         soundEngine.playClick();
+        this.clearSession();
+        this.clearRoomUrl();
         this.network.leaveRoom();
         this.closeStagingModal();
         this.openLobbyModal();
@@ -514,12 +519,127 @@ class AppController {
     const pin = this.dom.inputSecurityPin.value;
     if (securityGate.validatePasscode(pin)) {
       this.dom.modalSecurity.style.display = 'none';
-      this.openLobbyModal();
+      const urlParams = new URLSearchParams(window.location.search);
+      const roomParam = urlParams.get('room');
+      this.checkAndResumeSession(roomParam);
     } else {
       soundEngine.playTriggerClick();
       this.dom.securityErrorMsg.style.display = 'block';
       this.triggerScreenShake('light');
     }
+  }
+
+  // Session & URL Persistence Helpers
+  updateRoomUrl(roomCode) {
+    if (!roomCode) return;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', roomCode.toUpperCase());
+      window.history.replaceState({}, '', url.toString());
+    } catch (e) {
+      console.warn('[URL] Failed to update room url:', e);
+    }
+  }
+
+  clearRoomUrl() {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('room');
+      window.history.replaceState({}, '', url.pathname + (url.search ? url.search : ''));
+    } catch (e) {
+      console.warn('[URL] Failed to clear room url:', e);
+    }
+  }
+
+  saveSession(data) {
+    try {
+      localStorage.setItem('liars_deck_session', JSON.stringify({
+        ...data,
+        timestamp: Date.now(),
+      }));
+    } catch (e) {
+      console.warn('[Session] Failed to save session:', e);
+    }
+  }
+
+  loadSession() {
+    try {
+      const raw = localStorage.getItem('liars_deck_session');
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      // Valid for 2 hours
+      if (Date.now() - (data.timestamp || 0) > 2 * 60 * 60 * 1000) {
+        this.clearSession();
+        return null;
+      }
+      return data;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  clearSession() {
+    try {
+      localStorage.removeItem('liars_deck_session');
+    } catch (e) {}
+  }
+
+  async checkAndResumeSession(roomParam) {
+    const session = this.loadSession();
+
+    // 1. Session exists and matches or has room
+    if (session && session.roomCode && (!roomParam || session.roomCode === roomParam.toUpperCase())) {
+      console.log('[Session] Resuming session:', session);
+      if (this.dom.inputPlayerName && session.playerName) {
+        this.dom.inputPlayerName.value = session.playerName;
+      }
+      this.showBanner('YENİDEN BAĞLANILIYOR...', `Oda ${session.roomCode} yükleniyor`, 'turn');
+
+      if (session.isHost) {
+        try {
+          await this.network.createRoom(session.roomCode, session.playerName, session.startingLives || 2);
+          this.localSeatIndex = 0;
+          this.scene.setLocalSeat(0);
+          this.openStagingModal();
+          this.renderStagingRoom();
+          return;
+        } catch (err) {
+          console.warn('[Session] Host resume error:', err);
+          this.clearSession();
+          this.clearRoomUrl();
+          this.openLobbyModal();
+          return;
+        }
+      } else {
+        try {
+          await this.network.joinRoom(session.roomCode, session.playerName);
+          this.openStagingModal();
+          this.renderStagingRoom();
+          return;
+        } catch (err) {
+          console.warn('[Session] Guest resume error:', err);
+          this.clearSession();
+          this.clearRoomUrl();
+          this.openLobbyModal();
+          return;
+        }
+      }
+    }
+
+    // 2. No session, but URL has ?room=CODE
+    if (roomParam) {
+      if (this.dom.inputRoomCode) {
+        this.dom.inputRoomCode.value = roomParam.trim().toUpperCase();
+      }
+      this.openLobbyModal();
+      if (this.dom.lobbyStatusMsg) {
+        this.dom.lobbyStatusMsg.textContent = `Davet bağlantısı: Oda ${roomParam.toUpperCase()}. İsminizi girip Katıl'a basın!`;
+      }
+      return;
+    }
+
+    // 3. Normal fresh start
+    this.openLobbyModal();
   }
 
   openLobbyModal() {
@@ -528,6 +648,9 @@ class AppController {
 
   startSoloGame(playerName = 'Sen') {
     this.localSeatIndex = 0;
+    this.scene.setLocalSeat(0);
+    this.clearSession();
+    this.clearRoomUrl();
     this.network.isHost = true;
     this.dom.modalLobby.style.display = 'none';
 
@@ -1125,6 +1248,15 @@ class AppController {
 
     if (statusObj.status === 'HOST_READY') {
       this.localSeatIndex = 0;
+      this.scene.setLocalSeat(0);
+      this.updateRoomUrl(statusObj.roomCode);
+      this.saveSession({
+        roomCode: statusObj.roomCode,
+        playerName: this.network.localPlayerName,
+        isHost: true,
+        seatIndex: 0,
+        startingLives: this.selectedStartingLives,
+      });
       this.renderStagingRoom();
     } else if (statusObj.status === 'LOBBY_UPDATE') {
       if (statusObj.startingLives !== undefined) {
@@ -1134,6 +1266,15 @@ class AppController {
     } else if (statusObj.status === 'LOBBY_JOINED') {
       // CRITICAL: seatIndex key must match what p2pNetwork sends
       this.localSeatIndex = statusObj.seatIndex ?? statusObj.assignedSeat ?? this.network.mySeatIndex ?? 1;
+      this.scene.setLocalSeat(this.localSeatIndex);
+      this.updateRoomUrl(statusObj.roomCode);
+      this.saveSession({
+        roomCode: statusObj.roomCode,
+        playerName: this.network.localPlayerName,
+        isHost: false,
+        seatIndex: this.localSeatIndex,
+        startingLives: this.selectedStartingLives,
+      });
       this.renderStagingRoom();
       this.showStagingToast(`ODAYA KATILDINIZ! (Koltuk #${this.localSeatIndex + 1})`);
     } else if (statusObj.status === 'GAME_STARTED') {
@@ -1145,6 +1286,7 @@ class AppController {
         if (assignedSeat !== undefined) {
           this.localSeatIndex = Number(assignedSeat);
           this.network.mySeatIndex = this.localSeatIndex;
+          this.scene.setLocalSeat(this.localSeatIndex);
         }
 
         if (statusObj.state) {
@@ -1175,14 +1317,18 @@ class AppController {
           this.engine.phase = state.phase || 'PLAYING';
           this.engine.startingLives = state.startingLives || statusObj.startingLives || 2;
           this.engine.lastPlayedAction = state.lastAction || null;
+
+          if (state.centerPotCount) {
+            this.scene.syncTableCards(state.centerPotCount);
+          }
         } else if (statusObj.playerList) {
           this.engine.players = statusObj.playerList.map(p => ({
             ...p, hand: [], lives: statusObj.startingLives || 2, isDead: false,
           }));
         }
+      } else {
+        this.scene.setLocalSeat(0);
       }
-      // HOST: this.engine.players zaten network.startGame() -> engine.startNewGame()
-      // ile doğru kurulmuş durumda. Buraya dokunma!
 
       this.showBanner('OYUN BAŞLADI!', 'Masa hedefine göre kartlarınızı sürün veya blöf yapın.', 'turn');
       soundEngine.playVictory();
@@ -1209,6 +1355,7 @@ class AppController {
       if (state.yourSeat !== undefined) {
         this.localSeatIndex = Number(state.yourSeat);
         if (this.network) this.network.mySeatIndex = this.localSeatIndex;
+        this.scene.setLocalSeat(this.localSeatIndex);
       }
 
       // Reset action tracker on new round so first action of new round shows on table
@@ -1272,9 +1419,20 @@ class AppController {
       }
 
       this.onGameStateUpdate(state);
+    } else if (statusObj.status === 'RECONNECTING') {
+      soundEngine.playTriggerClick();
+      this.showBanner('BAĞLANTI KOPTU', statusObj.message, 'roulette');
+    } else if (statusObj.status === 'RECONNECTED') {
+      soundEngine.playVictory();
+      this.showBanner('BAĞLANTI KURULDU', statusObj.message, 'turn');
+    } else if (statusObj.status === 'PLAYER_RECONNECTED') {
+      soundEngine.playVictory();
+      this.showBanner('OYUNCU BAĞLANDI', statusObj.message, 'turn');
     } else if (statusObj.status === 'HOST_DISCONNECTED') {
       soundEngine.playTriggerClick();
-      alert('Oda kurucusu ayrıldı veya bağlantı kesildi!');
+      this.clearSession();
+      this.clearRoomUrl();
+      alert('Masa sahibi ayrıldı veya bağlantı kurulamadı!');
       this.closeStagingModal();
       this.openLobbyModal();
     } else if (statusObj.status === 'ERROR') {
