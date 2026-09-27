@@ -30,13 +30,32 @@ export class P2PNetwork {
       { seat: 3, type: 'BOT', id: 'bot_3', name: 'Bot Mert (Dengesiz)', botType: 'WILDCARD' },
     ];
 
+    // Resilient Multi-Protocol ICE Configuration (STUN + OpenRelay TURN on 80/443 TCP & UDP)
+    // Critical for iOS/iPadOS Safari, symmetric cellular NAT, and iCloud Private Relay
     this.iceConfig = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:stun2.l.google.com:19302' },
-        { urls: 'stun:global.stun.twilio.com:3478' }
-      ]
+        { urls: 'stun:openrelay.metered.ca:80' },
+        { urls: 'stun:openrelay.metered.ca:443' },
+        {
+          urls: 'turn:openrelay.metered.ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject',
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject',
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject',
+        },
+      ],
+      iceCandidatePoolSize: 10,
     };
   }
 
@@ -67,7 +86,7 @@ export class P2PNetwork {
 
       const rawCode = customCode ? customCode.trim().toUpperCase() : String(Math.floor(1000 + Math.random() * 9000));
       this.displayRoomCode = rawCode;
-      this.peerRoomId = `ld_bluff_${rawCode.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
+      this.peerRoomId = `ld-bluff-${rawCode.toLowerCase().replace(/[^a-z0-9-]/g, '')}`;
 
       this.roomSlots = [
         { seat: 0, type: 'HOST', id: this.localPlayerId, name: this.localPlayerName, isReady: true },
@@ -81,6 +100,7 @@ export class P2PNetwork {
       this.peer = new Peer(this.peerRoomId, {
         debug: 1,
         config: this.iceConfig,
+        secure: true,
       });
 
       this.peer.on('open', () => {
@@ -166,28 +186,46 @@ export class P2PNetwork {
       this.localPlayerName = playerName || 'Misafir';
       const cleanCode = targetRoomCode.trim().toUpperCase();
       this.displayRoomCode = cleanCode;
-      this.peerRoomId = `ld_bluff_${cleanCode.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
+      this.peerRoomId = `ld-bluff-${cleanCode.toLowerCase().replace(/[^a-z0-9-]/g, '')}`;
 
       if (this.peer) this.peer.destroy();
+
+      let isSettled = false;
+      const connectionTimer = setTimeout(() => {
+        if (!isSettled) {
+          isSettled = true;
+          reject(new Error(`Odaya (${cleanCode}) bağlanırken zaman aşımı oluştu. Masa sahibinin odayı kurduğundan emin olun.`));
+        }
+      }, 15000);
 
       this.peer = new Peer({
         debug: 1,
         config: this.iceConfig,
+        secure: true,
       });
 
       this.peer.on('open', () => {
+        console.log('[P2P] Client peer opened, connecting to host:', this.peerRoomId);
+        // Explicitly set serialization: 'json' to prevent Safari WebKit binarypack freeze
         const conn = this.peer.connect(this.peerRoomId, {
           reliable: true,
+          serialization: 'json',
         });
 
         this.hostConnection = conn;
 
         conn.on('open', () => {
+          console.log('[P2P] DataChannel open with host!');
+          clearTimeout(connectionTimer);
           conn.send({
             type: 'JOIN_REQUEST',
             playerId: this.localPlayerId,
             playerName: this.localPlayerName,
           });
+          if (!isSettled) {
+            isSettled = true;
+            resolve(cleanCode);
+          }
         });
 
         conn.on('data', (data) => {
@@ -204,24 +242,35 @@ export class P2PNetwork {
         });
 
         conn.on('error', (err) => {
-          reject(err);
+          console.warn('[P2P] Host conn error:', err);
+          if (!isSettled) {
+            clearTimeout(connectionTimer);
+            isSettled = true;
+            reject(err);
+          }
         });
-
-        resolve(cleanCode);
       });
 
       this.peer.on('error', (err) => {
+        console.warn('[P2P] Client peer error:', err);
+        clearTimeout(connectionTimer);
         let msg = err.message;
         if (err.type === 'peer-unavailable') {
-          msg = `Oda bulunamadı (${cleanCode}). Oda kodunu doğru girdiğinizden emin olun.`;
+          msg = `Oda bulunamadı (${cleanCode}). Oda kodunu doğru girdiğinizden ve masa sahibinin oyunu başlattığından emin olun.`;
         }
         if (this.onStatus) this.onStatus({ status: 'ERROR', error: msg });
-        reject(new Error(msg));
+        if (!isSettled) {
+          isSettled = true;
+          reject(new Error(msg));
+        }
       });
     });
   }
 
   handleClientMessage(peerId, msg) {
+    if (typeof msg === 'string') {
+      try { msg = JSON.parse(msg); } catch (e) { }
+    }
     if (!msg || !msg.type) return;
 
     if (msg.type === 'JOIN_REQUEST') {
@@ -348,6 +397,9 @@ export class P2PNetwork {
   }
 
   handleHostMessage(msg) {
+    if (typeof msg === 'string') {
+      try { msg = JSON.parse(msg); } catch (e) { }
+    }
     if (!msg || !msg.type) return;
 
     if (msg.type === 'JOIN_ACCEPTED') {
