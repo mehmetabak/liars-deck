@@ -1183,7 +1183,22 @@ class AppController {
       this.showBanner('OYUN BAŞLADI!', 'Masa hedefine göre kartlarınızı sürün veya blöf yapın.', 'turn');
       soundEngine.playVictory();
       this.updateHandUI(true);
-      this.onGameStateUpdate({});
+      // Update HUD seats without triggering broadcastState (would race with GAME_STARTED)
+      this.updateChamberDots();
+      if (this.dom.targetValue) {
+        const targetNames = { 'A': 'ASLAR (A)', 'K': 'PAPAZLAR (K)', 'Q': 'KIZLAR (Q)' };
+        this.dom.targetValue.textContent = targetNames[this.engine.tableTarget] || 'ASLAR (A)';
+      }
+      this.engine.players.forEach(p => {
+        const seatCard = document.getElementById(`seat-card-${p.seat}`);
+        const seatName = document.getElementById(`seat-name-${p.seat}`);
+        const seatStatus = document.getElementById(`seat-status-${p.seat}`);
+        if (seatCard && seatName && seatStatus) {
+          seatName.textContent = p.name + (p.seat === this.localSeatIndex ? ' (SEN)' : '');
+          seatStatus.textContent = `${p.hand.length} Kart`;
+          seatCard.classList.toggle('active-turn', this.engine.currentTurnIndex === p.seat && !p.isDead);
+        }
+      });
     } else if (statusObj.status === 'REMOTE_STATE') {
       const state = statusObj.state;
       if (!state) return;

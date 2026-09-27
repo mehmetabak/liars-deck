@@ -439,7 +439,11 @@ export class P2PNetwork {
     }));
 
     this.isGameRunning = true;
+    // Block broadcastState during init so engine.notifyState
+    // doesn't send STATE_UPDATE before GAME_STARTED reaches clients
+    this._suppressBroadcast = true;
     this.engine.startNewGame(playerList, this.startingLives);
+    this._suppressBroadcast = false;
 
     // Broadcast GAME_STARTED with synchronized players and starting lives
     this.connections.forEach((conn) => {
@@ -469,6 +473,8 @@ export class P2PNetwork {
   // Host broadcasts current authoritative state to all peers
   broadcastState(extraData = {}) {
     if (!this.isHost) return;
+    // Suppress during game initialization to prevent race with GAME_STARTED
+    if (this._suppressBroadcast) return;
     this.connections.forEach((conn) => {
       if (conn.open) {
         const seat = this.peerSeatMap.get(conn.peer);
