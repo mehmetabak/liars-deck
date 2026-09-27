@@ -475,12 +475,21 @@ export class P2PNetwork {
     if (!this.isHost) return;
     // Suppress during game initialization to prevent race with GAME_STARTED
     if (this._suppressBroadcast) return;
+
+    // CRITICAL: Only pass safe event-specific keys to serializeState.
+    // Do NOT pass raw engine data (players, currentTurnIndex, etc.) — those
+    // would override the hand-hiding serialization and expose all cards.
+    const safeExtra = {};
+    if (extraData.challengeResult) safeExtra.challengeResult = extraData.challengeResult;
+    if (extraData.rouletteResult) safeExtra.rouletteResult = extraData.rouletteResult;
+    if (extraData.isNewRound) safeExtra.isNewRound = extraData.isNewRound;
+
     this.connections.forEach((conn) => {
       if (conn.open) {
         const seat = this.peerSeatMap.get(conn.peer);
         conn.send({
           type: 'STATE_UPDATE',
-          state: this.serializeState(seat, extraData),
+          state: this.serializeState(seat, safeExtra),
         });
       }
     });

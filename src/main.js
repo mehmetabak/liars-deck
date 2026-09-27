@@ -18,6 +18,7 @@ class AppController {
     this.activeBotTimer = null;
     this.isCrtEnabled = true;
     this.selectedStartingLives = 2; // Default 2 lives
+    this.lastProcessedActionKey = null; // Tracks last action to avoid duplicate table card adds
 
     // DOM Elements
     this.dom = {
@@ -1203,6 +1204,11 @@ class AppController {
       const state = statusObj.state;
       if (!state) return;
 
+      // Reset action tracker on new round so first action of new round shows on table
+      if (state.isNewRound) {
+        this.lastProcessedActionKey = null;
+      }
+
       // Synchronize client game engine
       // CRITICAL: For the local player's seat, host sends hand:[] (to keep cards secret).
       // We must PRESERVE the existing local hand rather than overwriting with [].
@@ -1235,12 +1241,23 @@ class AppController {
       this.engine.startingLives = state.startingLives;
 
       // If an opponent played cards, show them being tossed onto table
-      if (state.lastAction && state.lastAction !== this.lastProcessedAction) {
-        if (state.lastAction.playerIndex !== this.localSeatIndex && state.lastAction.cards) {
-          soundEngine.playCardSlide();
-          this.scene.addPlayedCardsToTable(state.lastAction.cards, state.lastAction.playerIndex);
+      // Use a stable string key instead of object reference for comparison
+      const actionKey = state.lastAction
+        ? `${state.lastAction.playerIndex}-${(state.lastAction.cards || []).map(c => c.id).join(',')}`
+        : null;
+
+      if (actionKey && actionKey !== this.lastProcessedActionKey) {
+        this.lastProcessedActionKey = actionKey;
+        // Show table cards for ANY player (host or client) that played
+        if (state.lastAction.cards && state.lastAction.cards.length > 0) {
+          const isMe = state.lastAction.playerIndex === this.localSeatIndex;
+          if (!isMe) {
+            // Opponent played: animate cards flying onto table from their seat
+            soundEngine.playCardSlide();
+            this.scene.addPlayedCardsToTable(state.lastAction.cards, state.lastAction.playerIndex);
+          }
+          // Local player cards were already added optimistically in btnPlayCards handler
         }
-        this.lastProcessedAction = state.lastAction;
       }
 
       this.onGameStateUpdate(state);
