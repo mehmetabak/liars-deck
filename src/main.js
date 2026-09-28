@@ -77,6 +77,18 @@ class AppController {
       btnLives1: document.getElementById('btn-lives-1'),
       labelSelectedLives: document.getElementById('label-selected-lives'),
 
+      // Error modal & Lobby error card
+      modalErrorDialog: document.getElementById('modal-error-dialog'),
+      modalErrorDetailsText: document.getElementById('modal-error-details-text'),
+      btnModalCopyError: document.getElementById('btn-modal-copy-error'),
+      btnModalCloseError: document.getElementById('btn-modal-close-error'),
+      lobbyErrorCard: document.getElementById('lobby-error-card'),
+      lobbyErrorDetails: document.getElementById('lobby-error-details'),
+      btnCopyLobbyError: document.getElementById('btn-copy-lobby-error'),
+      btnDismissLobbyError: document.getElementById('btn-dismiss-lobby-error'),
+      lobbyConnectionProgress: document.getElementById('lobby-connection-progress'),
+      lobbyConnectionStepLabel: document.getElementById('lobby-connection-step-label'),
+
       // Online Room Staging Modal (Başlatma Paneli)
       modalRoomStaging: document.getElementById('modal-room-staging'),
       stagingCodeDisplay: document.getElementById('staging-code-display'),
@@ -354,19 +366,23 @@ class AppController {
       this.clearSession();
       this.clearRoomUrl();
       this.updateSavedSessionUI(null);
+      this.hideLobbyError();
       this.network.leaveRoom();
 
       const name = this.dom.inputPlayerName.value || 'Host';
       this.dom.lobbyStatusMsg.textContent = 'Yeni oda kuruluyor (WebRTC)...';
+      this.showLobbyProgress('Yeni masa kuruluyor ve PeerJS sinyal sunucusuna bağlanılıyor...');
       try {
         await this.network.createRoom(null, name, this.selectedStartingLives);
+        this.hideLobbyProgress();
         this.localSeatIndex = 0;
         this.initSeatCards();
         this.dom.modalLobby.style.display = 'none';
         this.openStagingModal();
         this.renderStagingRoom();
       } catch (err) {
-        this.dom.lobbyStatusMsg.textContent = 'Hata: ' + err.message;
+        this.hideLobbyProgress();
+        this.showErrorAlert('ODA KURMA HATASI', err.message || 'Oda kurulamadı.');
       }
     });
 
@@ -375,30 +391,65 @@ class AppController {
       const name = (this.dom.inputPlayerName.value || 'Misafir').trim();
       const code = (this.dom.inputRoomCode.value || '').trim().toUpperCase();
       if (!code) {
-        alert('Lütfen oda kodunu girin!');
+        this.showErrorAlert('ODA KODU GEREKLİ', 'Lütfen bağlanmak istediğiniz 4 haneli masa kodunu girin (Örn: 7824).');
         return;
       }
       this.clearSession();
       this.updateSavedSessionUI(null);
+      this.hideLobbyError();
+      this.showLobbyProgress(`[1/3] Oda #${code} aranıyor ve bağlanılıyor...`);
       this.dom.btnJoinRoom.disabled = true;
-      this.dom.lobbyStatusMsg.textContent = `Oda #${code} aranıyor ve bağlanılıyor...`;
 
       try {
         await this.network.joinRoom(code, name);
+        this.hideLobbyProgress();
         this.dom.modalLobby.style.display = 'none';
         this.openStagingModal();
         this.renderStagingRoom();
       } catch (err) {
         console.warn('[Lobby Join Error]', err);
+        this.hideLobbyProgress();
         const errMsg = err.message || 'Odaya bağlanılamadı.';
-        this.dom.lobbyStatusMsg.textContent = 'Bağlantı hatası: ' + errMsg;
-        this.showBanner('BAĞLANTI HATASI', errMsg, 'roulette');
+        this.showErrorAlert('BAĞLANTI HATASI', errMsg);
         this.closeStagingModal();
         this.openLobbyModal();
       } finally {
         this.dom.btnJoinRoom.disabled = false;
       }
     });
+
+    // Error Dialog & Lobby Error Card button handlers
+    if (this.dom.btnModalCopyError) {
+      this.dom.btnModalCopyError.addEventListener('click', () => {
+        soundEngine.playClick();
+        this.copyErrorToClipboard();
+      });
+    }
+    if (this.dom.btnModalCloseError) {
+      this.dom.btnModalCloseError.addEventListener('click', () => {
+        soundEngine.playClick();
+        if (this.dom.modalErrorDialog) {
+          this.dom.modalErrorDialog.style.display = 'none';
+        }
+      });
+    }
+    if (this.dom.btnCopyLobbyError) {
+      this.dom.btnCopyLobbyError.addEventListener('click', () => {
+        soundEngine.playClick();
+        this.copyErrorToClipboard();
+      });
+    }
+    if (this.dom.btnDismissLobbyError) {
+      this.dom.btnDismissLobbyError.addEventListener('click', () => {
+        soundEngine.playClick();
+        this.hideLobbyError();
+      });
+    }
+
+    // Live connection progress listener from P2PNetwork
+    this.network.onConnectionProgress = (progress) => {
+      this.showLobbyProgress(progress.details || progress.phase);
+    };
 
     // Saved session actions in Lobby
     const btnResumeSaved = document.getElementById('btn-resume-saved-room');
@@ -689,6 +740,97 @@ class AppController {
     } catch (e) {}
   }
 
+  showErrorAlert(title = 'BAĞLANTI HATASI', details = '') {
+    soundEngine.playTriggerClick();
+    this.triggerScreenShake('light');
+
+    const formattedDetails = typeof details === 'string' ? details : (details.message || JSON.stringify(details));
+
+    // 1. Update and show the prominent top-level Modal Error Dialog
+    if (this.dom.modalErrorDetailsText) {
+      this.dom.modalErrorDetailsText.textContent = formattedDetails;
+    }
+    if (this.dom.modalErrorDialog) {
+      this.dom.modalErrorDialog.style.display = 'flex';
+    }
+
+    // 2. Also populate the inline lobby error card
+    if (this.dom.lobbyErrorDetails) {
+      this.dom.lobbyErrorDetails.textContent = formattedDetails;
+    }
+    if (this.dom.lobbyErrorCard) {
+      this.dom.lobbyErrorCard.style.display = 'block';
+    }
+
+    // 3. Fallback text in lobby status
+    if (this.dom.lobbyStatusMsg) {
+      this.dom.lobbyStatusMsg.textContent = `${title}: ${formattedDetails.split('\n')[0]}`;
+      this.dom.lobbyStatusMsg.style.color = '#ff6b81';
+    }
+  }
+
+  hideLobbyError() {
+    if (this.dom.lobbyErrorCard) {
+      this.dom.lobbyErrorCard.style.display = 'none';
+    }
+    if (this.dom.modalErrorDialog) {
+      this.dom.modalErrorDialog.style.display = 'none';
+    }
+  }
+
+  showLobbyProgress(text) {
+    if (this.dom.lobbyConnectionProgress) {
+      this.dom.lobbyConnectionProgress.style.display = 'block';
+    }
+    if (this.dom.lobbyConnectionStepLabel) {
+      this.dom.lobbyConnectionStepLabel.textContent = text || 'Bağlanılıyor...';
+    }
+  }
+
+  hideLobbyProgress() {
+    if (this.dom.lobbyConnectionProgress) {
+      this.dom.lobbyConnectionProgress.style.display = 'none';
+    }
+  }
+
+  copyErrorToClipboard(customText) {
+    let text = customText;
+    if (!text && this.dom.modalErrorDetailsText) {
+      text = this.dom.modalErrorDetailsText.textContent;
+    }
+    if (!text && this.dom.lobbyErrorDetails) {
+      text = this.dom.lobbyErrorDetails.textContent;
+    }
+    if (!text) text = 'Bilinmeyen hata raporu';
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        alert('📋 Hata raporu panoya kopyalandı!\nBuraya veya sohbete yapıştırabilirsiniz.');
+      }).catch(() => {
+        this.fallbackCopyText(text);
+      });
+    } else {
+      this.fallbackCopyText(text);
+    }
+  }
+
+  fallbackCopyText(text) {
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      alert('📋 Hata raporu panoya kopyalandı!\nBuraya veya sohbete yapıştırabilirsiniz.');
+    } catch (e) {
+      alert('Kopyalanamadı, lütfen ekrandaki metni seçip elle kopyalayın.');
+    }
+  }
+
   updateSavedSessionUI(session) {
     const box = document.getElementById('lobby-saved-session-box');
     const label = document.getElementById('saved-room-code-label');
@@ -771,9 +913,7 @@ class AppController {
       this.network.leaveRoom();
       this.openLobbyModal();
       this.updateSavedSessionUI(null);
-      if (this.dom.lobbyStatusMsg) {
-        this.dom.lobbyStatusMsg.textContent = `Eski oda (#${targetRoom}) kapandı veya bulunamadı. Yeni bir masa kurabilirsiniz.`;
-      }
+      this.showErrorAlert('YENİDEN BAĞLANMA HATASI', err.message || `Eski oda (#${targetRoom}) kapandı veya bulunamadı.`);
     }
   }
 
@@ -1699,10 +1839,7 @@ class AppController {
     } else if (statusObj.status === 'ERROR') {
       soundEngine.playTriggerClick();
       const errMsg = statusObj.message || statusObj.error || 'Bağlantı hatası!';
-      if (this.dom.lobbyStatusMsg) {
-        this.dom.lobbyStatusMsg.textContent = errMsg;
-      }
-      this.showBanner('BAĞLANTI HATASI', errMsg, 'roulette');
+      this.showErrorAlert('BAĞLANTI HATASI', errMsg);
       this.closeStagingModal();
       this.openLobbyModal();
     }
@@ -1711,5 +1848,21 @@ class AppController {
 
 // Launch Game on DOM Load
 window.addEventListener('DOMContentLoaded', () => {
-  new AppController();
+  window.gameApp = new AppController();
+});
+
+// Global unhandled exception / rejection catcher for iPad & mobile devices
+window.addEventListener('error', (evt) => {
+  console.error('[Global Window Error]:', evt.error || evt.message);
+  if (window.gameApp && evt.message && (evt.message.includes('WebRTC') || evt.message.includes('Peer') || evt.message.includes('ice'))) {
+    window.gameApp.showErrorAlert('BEKLENMEYEN AĞ HATASI', `${evt.message}\n${evt.filename || ''}:${evt.lineno || ''}`);
+  }
+});
+
+window.addEventListener('unhandledrejection', (evt) => {
+  console.error('[Global Unhandled Rejection]:', evt.reason);
+  const reason = evt.reason ? (evt.reason.message || String(evt.reason)) : 'Bilinmeyen Hata';
+  if (window.gameApp && (reason.includes('Peer') || reason.includes('Oda') || reason.includes('WebRTC') || reason.includes('ICE') || reason.includes('Zaman Aşımı'))) {
+    window.gameApp.showErrorAlert('BAĞLANTI HATASI', reason);
+  }
 });

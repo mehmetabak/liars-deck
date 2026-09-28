@@ -29,28 +29,17 @@ export class P2PNetwork {
 
     // Room Staging Slots (Starts empty until room is created as host or joined as guest)
     this.roomSlots = [];
+    this.onConnectionProgress = null;
 
-    // Clean multi-protocol ICE config: Fast Google STUN + Cloudflare + OpenRelay TURN fallback
+    // High-performance clean ICE config: Verified Google STUN + Cloudflare STUN
+    // Note: Do NOT set iceCandidatePoolSize > 0 on Safari/iOS WebKit due to known WebKit candidate freeze bugs
     this.iceConfig = {
       iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:stun2.l.google.com:19302' },
-        { urls: 'stun:stun3.l.google.com:19302' },
-        { urls: 'stun:stun4.l.google.com:19302' },
         { urls: 'stun:stun.cloudflare.com:3478' },
-        { urls: 'stun:global.stun.twilio.com:3478' },
-        {
-          urls: [
-            'turn:openrelay.metered.ca:80',
-            'turn:openrelay.metered.ca:443',
-            'turn:openrelay.metered.ca:443?transport=tcp',
-          ],
-          username: 'openrelayproject',
-          credential: 'openrelayproject',
-        },
       ],
-      iceCandidatePoolSize: 10,
     };
   }
 
@@ -218,6 +207,18 @@ export class P2PNetwork {
 
       let isSettled = false;
       let timeoutId = null;
+      let currentPhase = 'INIT';
+      let stepStatus = `[1/3] PeerJS sinyal sunucusu aranıyor (0.peerjs.com)...`;
+
+      const updateProgress = (phase, details) => {
+        currentPhase = phase;
+        stepStatus = details;
+        if (this.onConnectionProgress) {
+          this.onConnectionProgress({ phase, details, roomCode: cleanCode });
+        }
+      };
+
+      updateProgress('INIT', stepStatus);
 
       const cleanup = () => {
         if (timeoutId) {
@@ -242,26 +243,81 @@ export class P2PNetwork {
 
       // 14-second timeout to find host and get accepted
       timeoutId = setTimeout(() => {
-        safeReject(new Error(`Odaya bağlanılamadı (#${cleanCode}). Masa kodunu kontrol edin veya masa sahibinin açık olduğundan emin olun.`));
+        let iceState = 'Bilinmiyor';
+        let pcState = 'Bilinmiyor';
+        let myId = this.peer ? this.peer.id : 'Yok';
+        let peerOpen = this.peer && !this.peer.disconnected && !this.peer.destroyed;
+        if (this.hostConnection && this.hostConnection.peerConnection) {
+          iceState = this.hostConnection.peerConnection.iceConnectionState || 'Bilinmiyor';
+          pcState = this.hostConnection.peerConnection.connectionState || 'Bilinmiyor';
+        }
+        const isIPad = navigator.userAgent.includes('iPad') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const timeoutDetail =
+          `⏱️ ZAMAN AŞIMI (14sn): Masa (#${cleanCode}) ile bağlantı kurulamadı!\n\n` +
+          `TEŞHİS BİLGİLERİ:\n` +
+          `• Son İşlem Aşaması: ${stepStatus}\n` +
+          `• Yerel İstemci PeerID: ${myId}\n` +
+          `• Sinyal Sunucusu Durumu: ${peerOpen ? 'BAĞLI (0.peerjs.com OK)' : 'KOPUK'}\n` +
+          `• Hedef Masa PeerID: ${this.peerRoomId}\n` +
+          `• WebRTC ICE Durumu: ${iceState}\n` +
+          `• WebRTC Bağlantı Durumu: ${pcState}\n` +
+          `• Cihaz / Tarayıcı: ${isIPad ? 'Apple iPad / iPadOS' : navigator.userAgent}\n\n` +
+          `OLASI NEDENLER VE ÇÖZÜM:\n` +
+          `1. PC'de masa sahibi oyunu başlatmamış veya odadan çıkmış olabilir.\n` +
+          `2. PC'de Windows Firewall veya ağ kuralları WebRTC UDP paketlerini engelliyor olabilir.\n` +
+          `3. Lütfen bu metni 'HATAYI KOPYALA' butonu ile kopyalayıp bize iletin.`;
+        safeReject(new Error(timeoutDetail));
       }, 14000);
 
       this._joinResolve = safeResolve;
       this._joinReject = safeReject;
 
-      if (this.peer) this.peer.destroy();
+      if (this.peer) {
+        try { this.peer.destroy(); } catch (e) {}
+      }
 
       this.peer = new Peer({
         debug: 1,
         config: this.iceConfig,
       });
 
-      this.peer.on('open', () => {
-        console.log('[P2P] Client peer opened, connecting to host:', this.peerRoomId);
-        // Connect directly using modern WebRTC data channel
-        const conn = this.peer.connect(this.peerRoomId);
+      this.peer.on('open', (myPeerId) => {
+        updateProgress('CONNECTING', `[2/3] Sinyal sunucusuna bağlanıldı. Masa (#${cleanCode}) aranıyor...`);
+        console.log('[P2P] Client peer opened with ID:', myPeerId, 'connecting to host:', this.peerRoomId);
+
+        // Connect directly using modern WebRTC data channel with reliable delivery
+        const conn = this.peer.connect(this.peerRoomId, {
+          reliable: true,
+        });
         this.hostConnection = conn;
 
+        // Listen to ICE & connection state on the underlying RTCPeerConnection
+        if (conn.peerConnection) {
+          const pc = conn.peerConnection;
+          pc.addEventListener('iceconnectionstatechange', () => {
+            console.log('[P2P] ICE State Changed:', pc.iceConnectionState);
+            if (this.onConnectionProgress) {
+              this.onConnectionProgress({
+                phase: 'ICE',
+                state: pc.iceConnectionState,
+                details: `[2/3] WebRTC ICE Durumu: ${pc.iceConnectionState}`,
+                roomCode: cleanCode,
+              });
+            }
+            if (pc.iceConnectionState === 'failed' && !isSettled) {
+              safeReject(new Error(`WebRTC ICE Bağlantısı Başarısız (ICE FAILED).\nMasa (#${cleanCode}) ile doğrudan ağ yolu bulunamadı.\n(Host cihazın ve misafirin internete bağlı olduğundan emin olun)`));
+            }
+          });
+          pc.addEventListener('connectionstatechange', () => {
+            console.log('[P2P] Connection State Changed:', pc.connectionState);
+            if (pc.connectionState === 'failed' && !isSettled) {
+              safeReject(new Error(`WebRTC Peer Bağlantısı Başarısız (PC FAILED).\nMasa (#${cleanCode}) ile ağ bağlantısı koptu.`));
+            }
+          });
+        }
+
         conn.on('open', () => {
+          updateProgress('NEGOTIATED', `[3/3] Masa ile WebRTC veri kanalı açıldı. Katılım onayı bekleniyor...`);
           console.log('[P2P] DataChannel open with host! Sending JOIN_REQUEST...');
           conn.send({
             type: 'JOIN_REQUEST',
@@ -277,6 +333,10 @@ export class P2PNetwork {
         conn.on('close', () => {
           console.log('[P2P] Host connection closed.');
           this.stopClientHeartbeat();
+          if (!isSettled) {
+            safeReject(new Error(`Masa (#${cleanCode}) bağlantıyı kapattı veya WebRTC kanalı beklenmedik şekilde kapandı.`));
+            return;
+          }
           if (!this._manualLeave) {
             this.attemptHostReconnect();
           } else {
@@ -286,15 +346,40 @@ export class P2PNetwork {
 
         conn.on('error', (err) => {
           console.warn('[P2P] Host conn error:', err);
+          const errDetail = err ? (err.message || err.type || String(err)) : 'Bilinmeyen kanal hatası';
+          safeReject(new Error(`Masa (#${cleanCode}) ile WebRTC kanalı hatası:\n${errDetail}`));
         });
       });
 
       this.peer.on('error', (err) => {
         console.warn('[P2P] Client peer error:', err);
-        let msg = err.message;
-        if (err.type === 'peer-unavailable') {
-          msg = `Oda bulunamadı (#${cleanCode}). Masa sahibinin odayı kurduğundan emin olun.`;
+        const errType = err.type || 'UNKNOWN';
+        let detail = err.message || '';
+        let msg = '';
+
+        if (errType === 'peer-unavailable') {
+          msg = `Masa Bulunamadı (#${cleanCode})!\n\n` +
+            `• Sebep: Masa sahibi (Host) bu kodla henüz bir oda başlatmamış veya odadan çıkmış olabilir.\n` +
+            `• Aranan Oda ID: ${this.peerRoomId}\n` +
+            `• Kontrol: PC ekranında Oda Kodunun (#${cleanCode}) olduğunu ve PC'nin bekleme odasında açık durduğunu teyit edin.`;
+        } else if (errType === 'network') {
+          msg = `Ağ Bağlantı Hatası!\n\n` +
+            `• Sebep: Cihazınız PeerJS sinyal sunucusuna (0.peerjs.com) ulaşamadı.\n` +
+            `• Detay: ${detail}\n` +
+            `• Çözüm: Cihazın Wi-Fi veya internet bağlantısını kontrol edin.`;
+        } else if (errType === 'server-error') {
+          msg = `Sinyal Sunucusu Hatası (${errType})!\n\n` +
+            `• Sinyal sunucusu geçici olarak yanıt vermedi: ${detail}`;
+        } else if (errType === 'socket-error' || errType === 'socket-closed') {
+          msg = `WebSocket Hatası (${errType})!\n\n` +
+            `• Sinyal sunucusu ile WebSocket soketi koptu: ${detail}`;
+        } else if (errType === 'webrtc') {
+          msg = `WebRTC Protokol Hatası!\n\n` +
+            `• Tarayıcı WebRTC bağlantısını oluşturamadı: ${detail}`;
+        } else {
+          msg = `Bağlantı Hatası [${errType}]:\n${detail || err.message}`;
         }
+
         if (this.onStatus) this.onStatus({ status: 'ERROR', error: msg, message: msg });
         safeReject(new Error(msg));
       });
