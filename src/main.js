@@ -372,22 +372,31 @@ class AppController {
 
     this.dom.btnJoinRoom.addEventListener('click', async () => {
       soundEngine.playClick();
-      const name = this.dom.inputPlayerName.value || 'Misafir';
-      const code = this.dom.inputRoomCode.value;
+      const name = (this.dom.inputPlayerName.value || 'Misafir').trim();
+      const code = (this.dom.inputRoomCode.value || '').trim().toUpperCase();
       if (!code) {
         alert('Lütfen oda kodunu girin!');
         return;
       }
       this.clearSession();
       this.updateSavedSessionUI(null);
-      this.dom.lobbyStatusMsg.textContent = 'Odaya bağlanılıyor...';
+      this.dom.btnJoinRoom.disabled = true;
+      this.dom.lobbyStatusMsg.textContent = `Oda #${code} aranıyor ve bağlanılıyor...`;
+
       try {
         await this.network.joinRoom(code, name);
         this.dom.modalLobby.style.display = 'none';
         this.openStagingModal();
         this.renderStagingRoom();
       } catch (err) {
-        this.dom.lobbyStatusMsg.textContent = 'Bağlantı hatası: ' + err.message;
+        console.warn('[Lobby Join Error]', err);
+        const errMsg = err.message || 'Odaya bağlanılamadı.';
+        this.dom.lobbyStatusMsg.textContent = 'Bağlantı hatası: ' + errMsg;
+        this.showBanner('BAĞLANTI HATASI', errMsg, 'roulette');
+        this.closeStagingModal();
+        this.openLobbyModal();
+      } finally {
+        this.dom.btnJoinRoom.disabled = false;
       }
     });
 
@@ -698,26 +707,21 @@ class AppController {
   async checkAndResumeSession(roomParam) {
     const session = this.loadSession();
 
-    // 1. Session exists and matches or has room
-    if (session && session.roomCode && (!roomParam || session.roomCode.toUpperCase() === roomParam.toUpperCase())) {
-      console.log('[Session] Resuming session:', session);
-      if (this.dom.inputPlayerName && session.playerName) {
-        this.dom.inputPlayerName.value = session.playerName;
-      }
-      if (this.dom.inputRoomCode) {
-        this.dom.inputRoomCode.value = session.roomCode.toUpperCase();
-      }
-      this.updateSavedSessionUI(session);
-      await this.resumeActiveSession(session);
-      return;
-    }
-
-    // 2. No session, but URL has ?room=CODE
+    // 1. If URL has ?room=CODE, check if current session matches that exact room
     if (roomParam) {
       const cleanParam = roomParam.trim().toUpperCase();
       if (this.dom.inputRoomCode) {
         this.dom.inputRoomCode.value = cleanParam;
       }
+
+      if (session && session.roomCode && session.roomCode.toUpperCase() === cleanParam) {
+        console.log('[Session] Auto-resuming matching room from URL:', session);
+        this.updateSavedSessionUI(session);
+        await this.resumeActiveSession(session);
+        return;
+      }
+
+      // No matching session for this room: open lobby with code prefilled
       this.openLobbyModal();
       this.updateSavedSessionUI(null);
       if (this.dom.lobbyStatusMsg) {
@@ -726,9 +730,20 @@ class AppController {
       return;
     }
 
-    // 3. Normal fresh start
+    // 2. Normal open without URL parameter: NEVER auto-host! Show Lobby with saved session box if exists
+    if (session && session.roomCode) {
+      this.updateSavedSessionUI(session);
+      if (this.dom.inputRoomCode) {
+        this.dom.inputRoomCode.value = session.roomCode.toUpperCase();
+      }
+      if (this.dom.inputPlayerName && session.playerName) {
+        this.dom.inputPlayerName.value = session.playerName;
+      }
+    } else {
+      this.updateSavedSessionUI(null);
+    }
+
     this.openLobbyModal();
-    this.updateSavedSessionUI(null);
   }
 
   async resumeActiveSession(session) {
@@ -1353,6 +1368,15 @@ class AppController {
     if (!this.dom.stagingSeatsList) return;
     this.dom.stagingSeatsList.innerHTML = '';
 
+    if (slots.length === 0) {
+      this.dom.stagingSeatsList.innerHTML = `
+        <div style="grid-column: 1 / -1; text-align: center; color: var(--gold-primary); padding: 40px 20px; font-family: var(--font-retro); font-size: 0.95rem; letter-spacing: 1px;">
+          ⏳ MASA BİLGİLERİ SENKRONİZE EDİLİYOR...
+        </div>
+      `;
+      return;
+    }
+
     const botPersonalities = {
       GAMBLER: 'Kumarbaz • Agresif',
       ANALYST: 'Analist • Matematiksel',
@@ -1665,15 +1689,22 @@ class AppController {
       soundEngine.playTriggerClick();
       this.clearSession();
       this.clearRoomUrl();
-      alert('Masa sahibi ayrıldı veya bağlantı kurulamadı!');
+      const discMsg = statusObj.message || statusObj.error || 'Masa sahibi ayrıldı veya bağlantı kurulamadı.';
+      this.showBanner('BAĞLANTI KOPTU', discMsg, 'roulette');
       this.closeStagingModal();
       this.openLobbyModal();
+      if (this.dom.lobbyStatusMsg) {
+        this.dom.lobbyStatusMsg.textContent = discMsg;
+      }
     } else if (statusObj.status === 'ERROR') {
       soundEngine.playTriggerClick();
+      const errMsg = statusObj.message || statusObj.error || 'Bağlantı hatası!';
       if (this.dom.lobbyStatusMsg) {
-        this.dom.lobbyStatusMsg.textContent = statusObj.message || 'Bağlantı hatası!';
+        this.dom.lobbyStatusMsg.textContent = errMsg;
       }
-      this.showBanner('BAĞLANTI HATASI', statusObj.message || 'Hata oluştu', 'roulette');
+      this.showBanner('BAĞLANTI HATASI', errMsg, 'roulette');
+      this.closeStagingModal();
+      this.openLobbyModal();
     }
   }
 }
