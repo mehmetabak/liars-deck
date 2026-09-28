@@ -62,6 +62,7 @@ export class GameEngine {
 
   // Start a fresh round with new target and freshly dealt cards
   startNewRound() {
+    this.roundNumber++;
     // Pick random target between ACE, KING, QUEEN
     const targets = [RANKS.ACE, RANKS.KING, RANKS.QUEEN];
     this.tableTarget = targets[Math.floor(Math.random() * targets.length)];
@@ -147,11 +148,50 @@ export class GameEngine {
     return true;
   }
 
-  // Call "LIAR!" on the previous player
+  // A player with no cards passes their turn
+  passTurn(playerIndex) {
+    const pIdx = Number(playerIndex);
+    if (this.phase !== 'PLAYING' || Number(this.currentTurnIndex) !== pIdx) return false;
+
+    const player = this.players[pIdx];
+    if (!player || player.isDead) return false;
+
+    // Masadaki son kartlar halen geçerlidir; pas geçen oyuncudan sonraki oyuncular
+    // masadaki son kartlara 'YALANCISIN!' diyerek meydan okuyabilir.
+    // Bu yüzden this.lastPlayedAction bilerek temizlenmez, korunur!
+
+    // Advance turn to next alive player
+    this.advanceToNextAlivePlayer(true);
+
+    const alivePlayers = this.players.filter(p => !p.isDead);
+    const anyCardsRemaining = alivePlayers.some(p => p.hand && p.hand.length > 0);
+
+    if (!anyCardsRemaining && alivePlayers.length > 1) {
+      this.notifyState({
+        lastPass: { playerIndex: pIdx, playerName: player.name },
+        allCardsExhausted: true,
+      });
+      setTimeout(() => {
+        if (this.phase === 'PLAYING') {
+          this.startNewRound();
+        }
+      }, 1600);
+    } else {
+      this.notifyState({
+        lastPass: { playerIndex: pIdx, playerName: player.name },
+      });
+    }
+
+    return true;
+  }
+
+  // Call "LIAR!" on the previous player who played cards to the table
   callLiar(challengerIndex) {
     const cIdx = Number(challengerIndex);
     if (this.phase !== 'PLAYING' || Number(this.currentTurnIndex) !== cIdx) return false;
     if (!this.lastPlayedAction) return false;
+    // Bir oyuncu tur dönüp kendisine gelse bile kendi attığı kartlara blöf diyemez
+    if (this.lastPlayedAction.playerIndex === cIdx) return false;
 
     const challenger = this.players[challengerIndex];
     const accused = this.players[this.lastPlayedAction.playerIndex];

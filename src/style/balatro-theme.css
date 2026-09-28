@@ -805,6 +805,23 @@ html, body {
   box-shadow: 0 1px 0 #9e7a2b;
 }
 
+.btn-pass-mode {
+  background: linear-gradient(135deg, #e67e22, #d35400) !important;
+  color: #ffffff !important;
+  box-shadow: 0 5px 0 #a04000, 0 8px 16px rgba(230, 126, 34, 0.4) !important;
+  animation: pulsePassBtn 1.6s infinite !important;
+}
+
+.btn-pass-mode:active {
+  box-shadow: 0 1px 0 #a04000 !important;
+  transform: translateY(4px);
+}
+
+@keyframes pulsePassBtn {
+  0%, 100% { box-shadow: 0 5px 0 #a04000, 0 0 10px rgba(230, 126, 34, 0.4); }
+  50% { box-shadow: 0 5px 0 #a04000, 0 0 22px rgba(230, 126, 34, 0.85); }
+}
+
 .btn-secondary {
   background: #2f3640;
   color: #dcdde1;
@@ -1791,3 +1808,515 @@ html, body {
   background: rgba(8, 2, 4, 0.92);
   backdrop-filter: blur(12px);
 }
+
+//* ========================================================
+   MODERN RUSSIAN ROULETTE (CINEMATIC HUD - 3D REVOLVER FULLY VISIBLE)
+   ======================================================== */
+.roulette-hud-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 500;
+  pointer-events: none; /* Let pointer events pass through to 3D scene */
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  overflow: hidden;
+  background: transparent !important;
+  transition: opacity 0.3s ease;
+}
+
+/* When shot is fired, quickly clear HUD out of the way so the 3D gun recoil & muzzle flash dominate */
+.roulette-hud-overlay.shot-fired .roulette-bottom-hud {
+  opacity: 0;
+  transform: translateY(60px) scale(0.95);
+  pointer-events: none;
+  transition: all 0.22s cubic-bezier(0.1, 0.9, 0.2, 1);
+}
+
+.roulette-hud-overlay.shot-fired .roulette-top-hud {
+  opacity: 0.2;
+  transform: translateY(-20px);
+  pointer-events: none;
+  transition: all 0.3s ease;
+}
+
+.roulette-hud-overlay.shot-fired .roulette-cinematic-vignette {
+  opacity: 0.25;
+  transition: opacity 0.3s ease;
+}
+
+/* Tension Cinematic Vignette: Center is 100% CLEAR so 3D gun is unobstructed! */
+.roulette-cinematic-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 38%, rgba(20, 2, 5, 0.35) 75%, rgba(180, 10, 20, 0.5) 100%);
+  animation: rouletteVignettePulse 2.4s infinite ease-in-out;
+  z-index: 1;
+}
+
+@keyframes rouletteVignettePulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 0.95; }
+}
+
+/* TOP HUD: Danger Tag, Victim Info & Machined Cylinder Status */
+.roulette-top-hud {
+  position: relative;
+  z-index: 10;
+  pointer-events: auto;
+  width: 100%;
+  max-width: 440px;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+.roulette-top-card {
+  background: linear-gradient(180deg, rgba(18, 22, 28, 0.94) 0%, rgba(11, 14, 18, 0.97) 100%);
+  border: 1.5px solid rgba(255, 71, 87, 0.55);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 0 20px rgba(255, 71, 87, 0.2);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  backdrop-filter: blur(8px);
+}
+
+.roulette-danger-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 71, 87, 0.15);
+  border: 1px solid rgba(255, 71, 87, 0.45);
+  color: #ff6b81;
+  font-family: var(--font-retro);
+  font-size: 0.72rem;
+  letter-spacing: 1.5px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  align-self: center;
+}
+
+.roulette-victim-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.victim-avatar-slot {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #1a2027;
+  border: 2px solid var(--border-gold);
+}
+
+.victim-details {
+  text-align: left;
+  flex: 1;
+}
+
+.victim-name-text {
+  font-family: var(--font-retro);
+  font-size: 0.95rem;
+  color: #ffffff;
+  letter-spacing: 1px;
+}
+
+.victim-sub-text {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* Machined 6-Chamber Cylinder */
+.roulette-cylinder-rack {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cylinder-housing {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
+  background: radial-gradient(circle at center, #2b333e 0%, #15191f 65%, #0a0d10 100%);
+  border: 2.5px solid #4a5568;
+  box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.9), 0 4px 12px rgba(0, 0, 0, 0.6);
+  flex-shrink: 0;
+}
+
+.cylinder-housing.spinning {
+  animation: cylinderSpinAnim 1.1s cubic-bezier(0.12, 0.8, 0.32, 1) forwards;
+}
+
+@keyframes cylinderSpinAnim {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(720deg); }
+}
+
+.cylinder-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #38424e 0%, #181d22 100%);
+  border: 1.5px solid #718093;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--border-gold);
+  z-index: 5;
+}
+
+.chamber-hole {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #0a0d10;
+  border: 1.5px solid #2f3640;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.95);
+  top: 50%;
+  left: 50%;
+  margin-top: -10px;
+  margin-left: -10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.25s ease;
+}
+
+/* 6 radial chambers radius 30px */
+.chamber-0 { transform: rotate(0deg) translateY(-30px); }
+.chamber-1 { transform: rotate(60deg) translateY(-30px); }
+.chamber-2 { transform: rotate(120deg) translateY(-30px); }
+.chamber-3 { transform: rotate(180deg) translateY(-30px); }
+.chamber-4 { transform: rotate(240deg) translateY(-30px); }
+.chamber-5 { transform: rotate(300deg) translateY(-30px); }
+
+/* Cartridge visual: Machined brass primer */
+.chamber-hole.pending {
+  background: radial-gradient(circle at 40% 40%, #f1c40f 0%, #b7950b 60%, #7d6608 100%);
+  border-color: #f39c12;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.4), 0 0 4px rgba(241, 196, 15, 0.4);
+}
+
+.chamber-hole.pending .bullet-indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #c0392b 0%, #962d22 100%);
+  border: 1px solid #e74c3c;
+}
+
+.chamber-hole.spent {
+  background: #111417;
+  border-color: #22272e;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.95);
+}
+
+.chamber-hole.spent .bullet-indicator {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #1a1e24;
+}
+
+.chamber-hole.active-firing {
+  background: radial-gradient(circle at 40% 40%, #ff4757 0%, #c0392b 70%, #7f1d1d 100%);
+  border-color: #ff6b81;
+  box-shadow: 0 0 15px #ff4757, inset 0 0 6px #fff;
+  animation: pulseActiveChamber 0.8s infinite alternate;
+}
+
+.chamber-hole.active-firing .bullet-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px #fff;
+}
+
+@keyframes pulseActiveChamber {
+  0% { transform: rotate(0deg) translateY(-30px) scale(0.95); }
+  100% { transform: rotate(0deg) translateY(-30px) scale(1.22); }
+}
+
+.cylinder-hud-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.roulette-odds-badge {
+  background: linear-gradient(135deg, #e74c3c, #c0392b);
+  color: #fff;
+  font-family: var(--font-retro);
+  font-size: 1.05rem;
+  padding: 4px 12px;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(231, 76, 60, 0.4);
+  letter-spacing: 1px;
+}
+
+.roulette-odds-percent {
+  font-family: var(--font-retro);
+  font-size: 0.72rem;
+  color: #ffa502;
+  letter-spacing: 0.8px;
+  font-weight: 700;
+}
+
+/* BOTTOM HUD: Heavy Industrial Trigger Console */
+.roulette-bottom-hud {
+  position: relative;
+  z-index: 10;
+  pointer-events: auto;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transition: transform 0.25s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.25s ease;
+}
+
+.trigger-cock-status {
+  font-family: var(--font-retro);
+  font-size: 0.74rem;
+  color: var(--border-gold);
+  letter-spacing: 1.2px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(14, 18, 24, 0.92);
+  border: 1px solid rgba(255, 211, 42, 0.35);
+  padding: 5px 14px;
+  border-radius: 20px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(6px);
+}
+
+/* Masterpiece Tactile Firearm Trigger Button */
+.tactile-trigger-btn {
+  width: 100%;
+  min-height: 64px;
+  background: linear-gradient(180deg, #220e11 0%, #15080a 55%, #0b0304 100%);
+  border: 2px solid rgba(255, 71, 87, 0.75);
+  border-radius: 14px;
+  color: #ffffff;
+  font-family: var(--font-retro);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 8px 0 #280508, 0 14px 28px rgba(0, 0, 0, 0.85), 0 0 16px rgba(255, 71, 87, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.08s ease, border-color 0.08s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.tactile-trigger-btn:hover {
+  border-color: #ff6b81;
+  box-shadow: 0 8px 0 #280508, 0 14px 30px rgba(0, 0, 0, 0.85), 0 0 25px rgba(255, 71, 87, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  filter: brightness(1.1);
+}
+
+.tactile-trigger-btn:active,
+.tactile-trigger-btn.trigger-pulled {
+  transform: translateY(6px);
+  box-shadow: 0 2px 0 #280508, 0 4px 14px rgba(255, 71, 87, 0.6), inset 0 2px 6px rgba(0, 0, 0, 0.85);
+  border-color: #ff4757;
+  background: linear-gradient(180deg, #320f14 0%, #170508 100%);
+}
+
+.trigger-guard-slot {
+  width: 40px;
+  height: 40px;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 10px;
+  border: 1px solid rgba(255, 211, 42, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--border-gold);
+  transition: transform 0.1s ease;
+  flex-shrink: 0;
+}
+
+.tactile-trigger-btn:active .trigger-guard-slot,
+.tactile-trigger-btn.trigger-pulled .trigger-guard-slot {
+  transform: scale(0.9) rotate(-10deg);
+  color: #ff4757;
+  border-color: #ff4757;
+}
+
+.trigger-btn-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.trigger-main-label {
+  font-size: 1.3rem;
+  letter-spacing: 2.5px;
+  font-weight: 800;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+.trigger-sub-hint {
+  font-size: 0.68rem;
+  color: #ffb8b8;
+  letter-spacing: 1.2px;
+  font-weight: 600;
+}
+
+.trigger-reticle-slot {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ff4757;
+  animation: reticlePulseAnim 1.8s infinite ease-in-out;
+  flex-shrink: 0;
+}
+
+@keyframes reticlePulseAnim {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.12); opacity: 1; filter: drop-shadow(0 0 6px #ff4757); }
+}
+
+.tactile-trigger-btn:disabled {
+  opacity: 0.85;
+  cursor: wait;
+}
+
+.hud-svg-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Spectator Waiting Box */
+.roulette-spectator-box {
+  width: 100%;
+  background: rgba(14, 18, 24, 0.94);
+  border: 1.5px dashed rgba(255, 71, 87, 0.5);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(8px);
+}
+
+.spectator-icon-container {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ff6b81;
+  animation: spectatorPulse 1.6s infinite ease-in-out;
+  flex-shrink: 0;
+}
+
+@keyframes spectatorPulse {
+  0%, 100% { transform: scale(0.95); opacity: 0.7; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+
+.spectator-msg-text {
+  text-align: left;
+  font-family: var(--font-retro);
+  font-size: 0.88rem;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+}
+
+.spectator-msg-text strong {
+  color: #ff4757;
+}
+
+.spectator-sub-text {
+  font-size: 0.70rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  font-family: var(--font-sans);
+}
+
+/* Mobile Responsiveness for Roulette */
+@media (max-width: 600px) {
+  .roulette-top-card {
+    padding: 8px 12px;
+  }
+  .cylinder-housing {
+    width: 76px;
+    height: 76px;
+  }
+  .cylinder-core {
+    width: 22px;
+    height: 22px;
+  }
+  .chamber-hole {
+    width: 17px;
+    height: 17px;
+    margin-top: -8.5px;
+    margin-left: -8.5px;
+  }
+  .chamber-0 { transform: rotate(0deg) translateY(-26px); }
+  .chamber-1 { transform: rotate(60deg) translateY(-26px); }
+  .chamber-2 { transform: rotate(120deg) translateY(-26px); }
+  .chamber-3 { transform: rotate(180deg) translateY(-26px); }
+  .chamber-4 { transform: rotate(240deg) translateY(-26px); }
+  .chamber-5 { transform: rotate(300deg) translateY(-26px); }
+  @keyframes pulseActiveChamber {
+    0% { transform: rotate(0deg) translateY(-26px) scale(0.95); }
+    100% { transform: rotate(0deg) translateY(-26px) scale(1.2); }
+  }
+  .tactile-trigger-btn {
+    min-height: 54px;
+    padding: 8px 14px;
+  }
+  .trigger-main-label {
+    font-size: 1.1rem;
+  }
+
+  /* Full-width side-by-side action row */
+  .action-main-row {
+    width: 100%;
+    max-width: 340px;
+    gap: 8px;
+  }
+  .action-main-row .balatro-btn {
+    flex: 1;
+    min-height: 44px;
+    font-size: 0.8rem;
+    padding: 8px 10px;
+  }
+}
+

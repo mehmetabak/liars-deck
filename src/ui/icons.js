@@ -43,6 +43,89 @@ export const ICONS = {
     </svg>
   `,
 
+  // Precision Firearm Trigger Mechanism
+  TRIGGER: `
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 4h16v4h-6c-1.2 0-2.2 1-2.8 2.2L9.5 15c-.9 2-2.2 3.2-5 3.2H2" />
+      <path d="M12.5 10c.2 2.8-1.2 5.5-3.5 7.5" stroke="currentColor" stroke-width="2.8" />
+      <circle cx="13" cy="7" r="1.5" fill="currentColor" />
+    </svg>
+  `,
+
+  // Firearm Hammer Cocked
+  HAMMER: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M15 3c-1.6 0-3 1.2-3.6 2.6L9.5 9.5H5v5h4.5l2.8 5.6c1 1.8 3.2 2 4.4.6L20 14V8.2L17.2 4.5A4.5 4.5 0 0 0 15 3z" />
+      <circle cx="14" cy="11" r="2" fill="currentColor" />
+    </svg>
+  `,
+
+  // Precision Tactical Target
+  TARGET: `
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="4" />
+      <line x1="12" y1="1" x2="12" y2="5" />
+      <line x1="12" y1="19" x2="12" y2="23" />
+      <line x1="1" y1="12" x2="5" y2="12" />
+      <line x1="19" y1="12" x2="23" y2="12" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+    </svg>
+  `,
+
+  // Precision Crosshair Aim
+  CROSSHAIR: `
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10" stroke-dasharray="3 3" />
+      <circle cx="12" cy="12" r="4" />
+      <line x1="12" y1="2" x2="12" y2="7" />
+      <line x1="12" y1="17" x2="12" y2="22" />
+      <line x1="2" y1="12" x2="7" y2="12" />
+      <line x1="17" y1="12" x2="22" y2="12" />
+    </svg>
+  `,
+
+  // Industrial Hazard Warning Triangle
+  WARNING_TRIANGLE: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+      <line x1="12" y1="9" x2="12" y2="13" />
+      <line x1="12" y1="17" x2="12.01" y2="17" stroke-width="2.5" />
+    </svg>
+  `,
+
+  // Machined Brass Bullet Cartridge
+  BULLET: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2C9.5 5 8 8 8 13v7h8v-7c0-5-1.5-8-4-11z" fill="rgba(241, 196, 15, 0.3)" />
+      <circle cx="12" cy="18" r="1.5" fill="#e74c3c" />
+    </svg>
+  `,
+
+  // Muzzle Blast / Gunfire Explosion
+  BLAST: `
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="12 2 15 8 21 5 18 11 23 15 17 17 19 23 13 19 9 23 10 17 4 15 9 11 6 5 12 8 12 2" fill="rgba(231, 76, 60, 0.4)" stroke="#ff4757" />
+    </svg>
+  `,
+
+  // Precision Hourglass for waiting states
+  HOURGLASS: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 22h14" />
+      <path d="M5 2h14" />
+      <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+      <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
+    </svg>
+  `,
+
+  // Flame / Fire Icon
+  FLAME: `
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" fill="rgba(255, 71, 87, 0.3)" />
+    </svg>
+  `,
+
   // CRT Screen Monitor
   CRT: `
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

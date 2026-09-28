@@ -21,7 +21,12 @@ export class BotAI {
       }
     }
 
-    // 2. Otherwise, decide which cards to play and whether to bluff
+    // 2. If the bot has no cards left in hand, it cannot play and must PASS!
+    if (!hand || hand.length === 0) {
+      return { action: 'PASS' };
+    }
+
+    // 3. Otherwise, decide which cards to play and whether to bluff
     const matchingCards = hand.filter(c => c.rank === target || c.isJoker);
     const nonMatchingCards = hand.filter(c => c.rank !== target && !c.isJoker);
 

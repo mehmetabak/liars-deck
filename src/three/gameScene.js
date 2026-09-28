@@ -10,6 +10,7 @@ export class GameScene {
     this.activeShooterSeat = 0;
     this.tableCards = []; // Cards placed in center
     this.smokeParticles = [];
+    this.sparkParticles = [];
     this.muzzleFlashLight = null;
     this.isRussianRouletteMode = false;
     this.animating = true;
@@ -1006,6 +1007,7 @@ export class GameScene {
       group: revGroup,
       cylinderMesh: cylinderGroup,
       hammerMesh: hammer,
+      triggerMesh: trigger,
       seatIndex: seatIndex,
       restPos: restPos.clone(),
       restRot: restRot.clone(),
@@ -1107,58 +1109,260 @@ export class GameScene {
     rev.hammerMesh.rotation.x = -Math.PI / 5;
   }
 
-  // Release the hammer forward (Dry click or Gunshot)
+  // Squeeze the trigger back mechanically
+  squeezeTriggerAnimation(seatIndex = this.activeShooterSeat) {
+    const visualSeat = this.getVisualSeatIndex(seatIndex);
+    const rev = this.revolvers[visualSeat];
+    if (!rev || !rev.triggerMesh) return;
+    rev.triggerMesh.rotation.x = Math.PI / 3;
+  }
+
+  // Release the hammer forward (Dry click or Fatal gunshot)
   releaseHammerAnimation(isBang = false, seatIndex = this.activeShooterSeat) {
     const visualSeat = this.getVisualSeatIndex(seatIndex);
     const rev = this.revolvers[visualSeat];
-    if (!rev || !rev.hammerMesh) return;
-    rev.hammerMesh.rotation.x = 0;
+    if (!rev) return;
+
+    // Hammer strikes firing pin forward instantaneously
+    if (rev.hammerMesh) rev.hammerMesh.rotation.x = 0;
+    // Trigger relaxes slightly
+    if (rev.triggerMesh) rev.triggerMesh.rotation.x = Math.PI / 6;
 
     if (isBang) {
       this.triggerMuzzleFlash(seatIndex);
     } else {
-      // Dry click subtle twitch
-      rev.group.translateZ(-0.05);
-      setTimeout(() => {
-        rev.group.translateZ(0.05);
-      }, 100);
-
-      // Smoothly lower gun back to desk after relief pause
-      setTimeout(() => {
-        this.animateRevolverToDesk(seatIndex, false);
-      }, 900);
+      this.triggerDryFireTwitch(seatIndex);
     }
   }
 
-  // Muzzle flash explosion, smoke particles and violent recoil against the head
+  // Dry click subtle, tense mechanical twitch
+  triggerDryFireTwitch(seatIndex = this.activeShooterSeat) {
+    const visualSeat = this.getVisualSeatIndex(seatIndex);
+    const rev = this.revolvers[visualSeat];
+    if (!rev) return;
+
+    const startPos = rev.aimPos ? rev.aimPos.clone() : rev.group.position.clone();
+    const startRot = rev.aimRot ? rev.aimRot.clone() : rev.group.rotation.clone();
+
+    // Sudden mechanical click jerk
+    rev.group.translateZ(-0.06);
+    rev.group.rotation.x += 0.025;
+
+    setTimeout(() => {
+      const returnStart = performance.now();
+      const relaxToAim = (now) => {
+        const elapsed = (now - returnStart) / 120;
+        const p = Math.min(elapsed, 1);
+        rev.group.position.lerpVectors(rev.group.position, startPos, p);
+        rev.group.quaternion.slerpQuaternions(
+          rev.group.quaternion,
+          new THREE.Quaternion().setFromEuler(startRot),
+          p
+        );
+        if (p < 1) requestAnimationFrame(relaxToAim);
+      };
+      requestAnimationFrame(relaxToAim);
+    }, 60);
+
+    // Smoothly lower gun back to desk after relief pause
+    setTimeout(() => {
+      this.animateRevolverToDesk(seatIndex, false);
+    }, 1100);
+  }
+
+  // Visceral 3D Muzzle flash explosion, flame tongue, incandescent sparks, smoke & violent recoil
   triggerMuzzleFlash(seatIndex = this.activeShooterSeat) {
     const visualSeat = this.getVisualSeatIndex(seatIndex);
     const rev = this.revolvers[visualSeat];
-    if (!rev || !this.muzzleFlashLight) return;
+    if (!rev) return;
 
-    // Calculate muzzle world coordinate (muzzle tip is at local z = 0.485, y = 0.086)
-    const muzzleLocal = new THREE.Vector3(0, 0.086, 0.485);
-    const muzzleWorld = muzzleLocal.applyMatrix4(rev.group.matrixWorld);
+    // 1. Calculate precise muzzle position and barrel forward vector
+    const muzzleLocal = new THREE.Vector3(0, 0.086, 0.465);
+    const muzzleWorld = muzzleLocal.clone().applyMatrix4(rev.group.matrixWorld);
+    
+    // Barrel forward direction vector pointing out of muzzle
+    const forwardDir = new THREE.Vector3(0, 0, 1).applyQuaternion(rev.group.quaternion).normalize();
 
-    // Flash light explosion
-    this.muzzleFlashLight.intensity = 10.0;
-    this.muzzleFlashLight.position.copy(muzzleWorld);
+    // 2. High-intensity dynamic muzzle flash illumination
+    if (this.muzzleFlashLight) {
+      this.muzzleFlashLight.intensity = 28.0;
+      this.muzzleFlashLight.position.copy(muzzleWorld);
+      const flashLightStart = performance.now();
+      const fadeLight = (now) => {
+        const elapsed = (now - flashLightStart) / 140;
+        if (elapsed < 1) {
+          this.muzzleFlashLight.intensity = 28.0 * (1 - elapsed);
+          requestAnimationFrame(fadeLight);
+        } else {
+          this.muzzleFlashLight.intensity = 0;
+        }
+      };
+      requestAnimationFrame(fadeLight);
+    }
 
-    // Gun violent recoil jerk backwards against the head
-    rev.group.translateZ(-0.16);
-    rev.group.rotation.x -= 0.16;
+    // 3. Spectacular Multi-Layer 3D Muzzle Blast (Core + Starburst + Directional Flame Cone)
+    const blastGroup = new THREE.Group();
+    blastGroup.position.copy(muzzleWorld);
 
-    setTimeout(() => {
-      if (this.muzzleFlashLight) this.muzzleFlashLight.intensity = 0;
-    }, 120);
+    // Core white-hot fireball
+    const coreGeo = new THREE.OctahedronGeometry(0.12, 1);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 1.0,
+    });
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    blastGroup.add(coreMesh);
 
-    // Spawn smoke burst
-    this.spawnSmokeBurst(muzzleWorld);
+    // Glowing golden starburst corona
+    const starGeo = new THREE.OctahedronGeometry(0.26, 0);
+    const starMat = new THREE.MeshBasicMaterial({
+      color: 0xffaa00,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const starMesh = new THREE.Mesh(starGeo, starMat);
+    blastGroup.add(starMesh);
 
-    // Gun drops limp onto the desk after the fatal shot
-    setTimeout(() => {
-      this.animateRevolverToDesk(seatIndex, true);
-    }, 650);
+    // Directional incandescent flame cone blasting out of the crown
+    const coneGeo = new THREE.ConeGeometry(0.14, 0.50, 12);
+    const coneMat = new THREE.MeshBasicMaterial({
+      color: 0xff3800,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const coneMesh = new THREE.Mesh(coneGeo, coneMat);
+    coneMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), forwardDir);
+    coneMesh.position.copy(forwardDir).multiplyScalar(0.24);
+    blastGroup.add(coneMesh);
+
+    this.scene.add(blastGroup);
+
+    // Flash expansion and dissipation
+    const flashStart = performance.now();
+    const flashDuration = 110;
+    const animateFlash = (now) => {
+      const elapsed = now - flashStart;
+      const progress = elapsed / flashDuration;
+      if (progress < 1) {
+        const scale = 1 + progress * 0.9;
+        blastGroup.scale.set(scale, scale, scale);
+        coreMat.opacity = Math.max(0, 1 - progress * 1.6);
+        starMat.opacity = Math.max(0, 1 - progress);
+        coneMat.opacity = Math.max(0, 1 - progress);
+        requestAnimationFrame(animateFlash);
+      } else {
+        this.scene.remove(blastGroup);
+        coreGeo.dispose();
+        coreMat.dispose();
+        starGeo.dispose();
+        starMat.dispose();
+        coneGeo.dispose();
+        coneMat.dispose();
+      }
+    };
+    requestAnimationFrame(animateFlash);
+
+    // 4. Dynamic Fiery Spark Projectiles
+    this.spawnMuzzleSparks(muzzleWorld, forwardDir);
+
+    // 5. Billowing smoke burst emitted right from muzzle crown
+    this.spawnSmokeBurst(muzzleWorld, forwardDir);
+
+    // 6. Camera Shockwave Concussion
+    if (this.camera) {
+      const camKick = forwardDir.clone().multiplyScalar(-0.18);
+      this.camera.position.add(camKick);
+      setTimeout(() => {
+        if (this.camera) this.camera.position.sub(camKick);
+      }, 90);
+    }
+
+    // 7. Dynamic Violent Recoil Kick
+    this.animateViolentRecoil(seatIndex);
+  }
+
+  // Violent Magnum Recoil Physics with Spring Recovery
+  animateViolentRecoil(seatIndex) {
+    const visualSeat = this.getVisualSeatIndex(seatIndex);
+    const rev = this.revolvers[visualSeat];
+    if (!rev) return;
+
+    const startPos = rev.aimPos ? rev.aimPos.clone() : rev.group.position.clone();
+    const startRot = rev.aimRot ? rev.aimRot.clone() : rev.group.rotation.clone();
+    const startTime = performance.now();
+
+    const animateRecoil = (now) => {
+      const elapsed = (now - startTime) / 1000;
+      
+      if (elapsed < 0.045) {
+        // High-velocity explosive kick
+        const p = elapsed / 0.045;
+        rev.group.position.copy(startPos);
+        rev.group.rotation.copy(startRot);
+        rev.group.translateZ(-0.25 * p);
+        rev.group.rotation.x -= 0.40 * p;
+        requestAnimationFrame(animateRecoil);
+      } else if (elapsed < 0.22) {
+        // Concussive vibration and hanging muzzle
+        const tremble = Math.sin(elapsed * 90) * 0.012;
+        rev.group.position.copy(startPos);
+        rev.group.rotation.copy(startRot);
+        rev.group.translateZ(-0.23 + tremble);
+        rev.group.rotation.x -= (0.36 + tremble * 2);
+        requestAnimationFrame(animateRecoil);
+      } else if (elapsed < 0.65) {
+        // Heavy settling back
+        const p = (elapsed - 0.22) / 0.43;
+        const ease = 1 - Math.pow(1 - p, 2);
+        rev.group.position.copy(startPos);
+        rev.group.rotation.copy(startRot);
+        rev.group.translateZ(-0.23 * (1 - ease * 0.5));
+        rev.group.rotation.x -= 0.36 * (1 - ease * 0.5);
+        requestAnimationFrame(animateRecoil);
+      } else {
+        // Fatal shot: limp drop onto desk
+        this.animateRevolverToDesk(seatIndex, true);
+      }
+    };
+
+    requestAnimationFrame(animateRecoil);
+  }
+
+  // Spawn high-speed glowing spark particles
+  spawnMuzzleSparks(origin, dir) {
+    const sparkGeo = new THREE.BoxGeometry(0.015, 0.015, 0.045);
+    const sparkMat = new THREE.MeshBasicMaterial({
+      color: 0xffe600,
+      transparent: true,
+      opacity: 1.0,
+    });
+
+    for (let i = 0; i < 20; i++) {
+      const spark = new THREE.Mesh(sparkGeo, sparkMat.clone());
+      spark.position.copy(origin);
+      this.scene.add(spark);
+
+      // Speed along barrel forward direction with slight cone spray
+      const speed = 0.08 + Math.random() * 0.12;
+      const spread = new THREE.Vector3(
+        (Math.random() - 0.5) * 0.05,
+        (Math.random() - 0.5) * 0.05,
+        (Math.random() - 0.5) * 0.05
+      );
+      const vel = dir.clone().multiplyScalar(speed).add(spread);
+
+      this.sparkParticles.push({
+        mesh: spark,
+        life: 1.0,
+        decay: 0.04 + Math.random() * 0.03,
+        vel: vel,
+      });
+    }
   }
 
   // Smoothly lower/drop revolver back to its desk position
@@ -1208,32 +1412,33 @@ export class GameScene {
       rev.group.position.copy(rev.restPos);
       rev.group.rotation.copy(rev.restRot);
       if (rev.hammerMesh) rev.hammerMesh.rotation.x = 0;
+      if (rev.triggerMesh) rev.triggerMesh.rotation.x = Math.PI / 6;
     });
   }
 
-  spawnSmokeBurst(position) {
-    const smokeGeo = new THREE.SphereGeometry(0.12, 8, 8);
+  spawnSmokeBurst(origin, dir = new THREE.Vector3(0, 0, 1)) {
+    const smokeGeo = new THREE.SphereGeometry(0.11, 8, 8);
     const smokeMat = new THREE.MeshBasicMaterial({
-      color: 0x999999,
+      color: 0x888888,
       transparent: true,
       opacity: 0.7,
     });
 
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       const smokeMesh = new THREE.Mesh(smokeGeo, smokeMat.clone());
       smokeMesh.position.set(
-        position.x + (Math.random() - 0.5) * 0.2,
-        position.y + 0.3 + Math.random() * 0.2,
-        position.z + 0.8 + (Math.random() - 0.5) * 0.2
+        origin.x + (Math.random() - 0.5) * 0.08,
+        origin.y + (Math.random() - 0.5) * 0.08,
+        origin.z + (Math.random() - 0.5) * 0.08
       );
       this.scene.add(smokeMesh);
       this.smokeParticles.push({
         mesh: smokeMesh,
         life: 1.0,
         vel: new THREE.Vector3(
-          (Math.random() - 0.5) * 0.02,
-          0.02 + Math.random() * 0.02,
-          0.03 + Math.random() * 0.03
+          dir.x * 0.015 + (Math.random() - 0.5) * 0.014,
+          0.020 + Math.random() * 0.018, // Natural hot smoke rise
+          dir.z * 0.015 + (Math.random() - 0.5) * 0.014
         ),
       });
     }
@@ -1719,16 +1924,34 @@ export class GameScene {
       this.dustParticles.rotation.y += 0.0006;
     }
 
+    // Update fiery spark particles
+    for (let i = this.sparkParticles.length - 1; i >= 0; i--) {
+      const sp = this.sparkParticles[i];
+      sp.mesh.position.add(sp.vel);
+      sp.life -= sp.decay;
+      sp.mesh.scale.multiplyScalar(0.96);
+      sp.mesh.material.opacity = Math.max(0, sp.life);
+
+      if (sp.life <= 0) {
+        this.scene.remove(sp.mesh);
+        sp.mesh.geometry.dispose();
+        sp.mesh.material.dispose();
+        this.sparkParticles.splice(i, 1);
+      }
+    }
+
     // Update smoke particles
     for (let i = this.smokeParticles.length - 1; i >= 0; i--) {
       const p = this.smokeParticles[i];
       p.mesh.position.add(p.vel);
-      p.life -= 0.02;
-      p.mesh.scale.multiplyScalar(1.03);
-      p.mesh.material.opacity = p.life * 0.7;
+      p.life -= 0.016;
+      p.mesh.scale.multiplyScalar(1.025);
+      p.mesh.material.opacity = Math.max(0, p.life * 0.7);
 
       if (p.life <= 0) {
         this.scene.remove(p.mesh);
+        p.mesh.geometry.dispose();
+        p.mesh.material.dispose();
         this.smokeParticles.splice(i, 1);
       }
     }

@@ -55,7 +55,6 @@ class AppController {
       handRack: document.getElementById('hand-rack'),
       btnPlayCards: document.getElementById('btn-play-cards'),
       btnCallLiar: document.getElementById('btn-call-liar'),
-      btnQuickBot: document.getElementById('btn-quick-bot'),
       selectedCountSpan: document.getElementById('selected-count'),
       btnAudioToggle: document.getElementById('btn-audio-toggle'),
       btnOpenSettings: document.getElementById('btn-open-settings'),
@@ -112,9 +111,22 @@ class AppController {
       fullscreenIconSlot: document.getElementById('fullscreen-icon-slot'),
 
       modalRoulette: document.getElementById('modal-roulette'),
+      rouletteVictimAvatar: document.getElementById('roulette-victim-avatar'),
       rouletteVictimName: document.getElementById('roulette-victim-name'),
+      rouletteVictimSub: document.getElementById('roulette-victim-sub'),
       rouletteModalOdds: document.getElementById('roulette-modal-odds'),
+      rouletteOddsPercent: document.getElementById('roulette-odds-percent'),
+      triggerCockStatus: document.getElementById('trigger-cock-status'),
+      triggerHammerIconSlot: document.getElementById('trigger-hammer-icon-slot'),
+      triggerCockLabel: document.getElementById('trigger-cock-label'),
       btnPullTrigger: document.getElementById('btn-pull-trigger'),
+      triggerIconSlot: document.getElementById('trigger-icon-slot'),
+      triggerReticleIconSlot: document.getElementById('trigger-reticle-icon-slot'),
+      rouletteHazardIconSlot: document.getElementById('roulette-hazard-icon-slot'),
+      cylinderCoreIconSlot: document.getElementById('cylinder-core-icon-slot'),
+      rouletteSpectatorWaiting: document.getElementById('roulette-spectator-waiting'),
+      spectatorIconSlot: document.getElementById('spectator-icon-slot'),
+      spectatorVictimName: document.getElementById('spectator-victim-name'),
 
       modalSettings: document.getElementById('modal-settings'),
       inputNewMasterPass: document.getElementById('input-new-master-pass'),
@@ -205,11 +217,18 @@ class AppController {
     if (this.dom.stagingCopyIcon) this.dom.stagingCopyIcon.innerHTML = ICONS.COPY;
     if (this.dom.stagingLinkIcon) this.dom.stagingLinkIcon.innerHTML = ICONS.LINK;
 
-    // Trigger modal icon
+    // Trigger modal & Russian roulette HUD icons
     const modalSkull = document.getElementById('modal-skull-icon');
     if (modalSkull) modalSkull.innerHTML = ICONS.SKULL;
     const triggerCrosshair = document.getElementById('trigger-crosshair-icon');
     if (triggerCrosshair) triggerCrosshair.innerHTML = ICONS.REVOLVER;
+
+    if (this.dom.rouletteHazardIconSlot) this.dom.rouletteHazardIconSlot.innerHTML = ICONS.WARNING_TRIANGLE;
+    if (this.dom.cylinderCoreIconSlot) this.dom.cylinderCoreIconSlot.innerHTML = ICONS.SKULL;
+    if (this.dom.triggerHammerIconSlot) this.dom.triggerHammerIconSlot.innerHTML = ICONS.HAMMER;
+    if (this.dom.triggerIconSlot) this.dom.triggerIconSlot.innerHTML = ICONS.TRIGGER;
+    if (this.dom.triggerReticleIconSlot) this.dom.triggerReticleIconSlot.innerHTML = ICONS.CROSSHAIR;
+    if (this.dom.spectatorIconSlot) this.dom.spectatorIconSlot.innerHTML = ICONS.HOURGLASS;
 
     // Settings modal icons
     const settingsCrt = document.getElementById('settings-crt-icon');
@@ -553,6 +572,19 @@ class AppController {
 
     // Gameplay Action Buttons
     this.dom.btnPlayCards.addEventListener('click', () => {
+      const myPlayer = (this.engine.players && this.engine.players.find(p => (p.seat !== undefined ? Number(p.seat) : Number(p.seatIndex)) === this.localSeatIndex)) || (this.engine.players && this.engine.players[this.localSeatIndex]);
+      const myHandCount = myPlayer && myPlayer.hand ? myPlayer.hand.length : 0;
+
+      // PASS TURN if player has 0 cards left
+      if (myHandCount === 0) {
+        soundEngine.playCardSlide();
+        this.network.sendAction('PASS', {
+          seatIndex: this.localSeatIndex,
+        });
+        this.showBanner('PAS GEÇTİNİZ', 'Elinizde kart kalmadığı için sıranızı devrettiniz.', 'truth');
+        return;
+      }
+
       if (this.selectedCardIds.size === 0) return;
       soundEngine.playCardSlide();
       const ids = Array.from(this.selectedCardIds);
@@ -566,7 +598,6 @@ class AppController {
         c.style.opacity = '0';
       });
 
-      const myPlayer = (this.engine.players && this.engine.players.find(p => (p.seat !== undefined ? Number(p.seat) : Number(p.seatIndex)) === this.localSeatIndex)) || (this.engine.players && this.engine.players[this.localSeatIndex]);
       const playedCards = myPlayer?.hand ? myPlayer.hand.filter(c => ids.includes(c.id)) : [];
 
       this.scene.addPlayedCardsToTable(playedCards, this.localSeatIndex);
@@ -599,29 +630,27 @@ class AppController {
       });
     });
 
-    // Quick Bot Substitution
-    this.dom.btnQuickBot.addEventListener('click', () => {
-      soundEngine.playClick();
-      const botTypes = ['GAMBLER', 'ANALYST', 'WILDCARD'];
-      const randomType = botTypes[Math.floor(Math.random() * botTypes.length)];
-      const names = ['Korkusuz Ali', 'Matematikçi Can', 'Dengesiz Ece', 'Kumarbaz Selim'];
-      const randomName = names[Math.floor(Math.random() * names.length)];
-
-      const candidate = this.engine.players.find(p => p.seat !== this.localSeatIndex);
-      if (candidate) {
-        candidate.name = randomName;
-        candidate.isBot = true;
-        candidate.botType = randomType;
-        this.showBanner(`${candidate.name} masaya katıldı!`, `Kişilik: ${randomType}`);
-        this.onGameStateUpdate({});
-      }
-    });
-
-    // Roulette Trigger Pull
+    // Modern Interactive Roulette Trigger Pull
     this.dom.btnPullTrigger.addEventListener('click', () => {
+      if (this.dom.btnPullTrigger.disabled) return;
       this.dom.btnPullTrigger.disabled = true;
+      this.dom.btnPullTrigger.classList.add('trigger-pulled');
+
+      const mainLabel = this.dom.btnPullTrigger.querySelector('.trigger-main-label');
+      if (mainLabel) mainLabel.textContent = 'ATEŞLENİYOR...';
+
+      if (navigator.vibrate) {
+        navigator.vibrate([40, 25, 70]);
+      }
+
+      const shooterIndex = this.engine.pendingShooterIndex !== null ? this.engine.pendingShooterIndex : this.localSeatIndex;
+      
+      // Squeeze 3D trigger on revolver immediately
+      this.scene.squeezeTriggerAnimation(shooterIndex);
+
+      // Instant dispatch without any artificial lag!
       this.network.sendAction('PULL_TRIGGER', {
-        seatIndex: this.engine.pendingShooterIndex,
+        seatIndex: shooterIndex,
       });
     });
 
@@ -1038,12 +1067,34 @@ class AppController {
     const isMyTurn = (this.engine.currentTurnIndex === this.localSeatIndex) && (this.engine.phase === 'PLAYING');
     const myPlayer = (this.engine.players && this.engine.players.find(p => (p.seat !== undefined ? Number(p.seat) : Number(p.seatIndex)) === this.localSeatIndex)) || (this.engine.players && this.engine.players[this.localSeatIndex]);
     const isAlive = myPlayer && !myPlayer.isDead;
+    const myHandCount = (myPlayer && myPlayer.hand) ? myPlayer.hand.length : 0;
 
-    this.dom.btnPlayCards.disabled = !isMyTurn || !isAlive || (this.selectedCardIds.size === 0);
-    this.dom.selectedCountSpan.textContent = this.selectedCardIds.size;
+    if (myHandCount === 0 && isAlive) {
+      this.dom.btnPlayCards.innerHTML = `<span>⏭️</span> PAS GEÇ (Kartın Yok)`;
+      this.dom.btnPlayCards.classList.add('btn-pass-mode');
+      this.dom.btnPlayCards.disabled = !isMyTurn;
+    } else {
+      this.dom.btnPlayCards.innerHTML = `<span id="play-icon-slot"></span> KARTLARI SÜR (<span id="selected-count">${this.selectedCardIds.size}</span>)`;
+      this.dom.btnPlayCards.classList.remove('btn-pass-mode');
+      this.dom.btnPlayCards.disabled = !isMyTurn || !isAlive || (this.selectedCardIds.size === 0);
+      const iconSlot = this.dom.btnPlayCards.querySelector('#play-icon-slot');
+      if (iconSlot) iconSlot.innerHTML = ICONS.CARDS;
+    }
 
     const canChallenge = isMyTurn && isAlive && !!this.engine.lastPlayedAction && (this.engine.lastPlayedAction.playerIndex !== this.localSeatIndex);
     this.dom.btnCallLiar.disabled = !canChallenge;
+
+    // Handle Pass & All Cards Exhausted announcements
+    if (data.lastPass && data.lastPass.playerIndex !== this.localSeatIndex) {
+      this.showBanner(`${data.lastPass.playerName.toUpperCase()} PAS GEÇTİ`, 'Kartı kalmadığı için sırasını devretti.', 'turn');
+    }
+    if (data.allCardsExhausted) {
+      this.showBanner('TÜM KARTLAR TÜKENDİ!', 'Yeni el dağıtılıyor, yeni hedef belirleniyor...', 'truth');
+      this.scene.clearTableCards();
+    }
+    if (data.isNewRound) {
+      this.scene.clearTableCards();
+    }
 
     // Broadcast state to online clients if this machine is host
     if (this.network.isHost && this.network.connections && this.network.connections.size > 0) {
@@ -1224,11 +1275,10 @@ class AppController {
         this.scene.cockHammerAnimation(shooterIndex);
         soundEngine.startHeartbeat(100);
 
-        if (isLocalShooter) {
-          this.dom.rouletteVictimName.textContent = 'NAMLU KAFANA ÇEVRİLDİ! TETİĞİ ÇEK!';
-          this.dom.btnPullTrigger.disabled = false;
-          this.dom.modalRoulette.style.display = 'flex';
-        } else {
+        this.updateRouletteModalUI(shooterIndex, isLocalShooter);
+        this.dom.modalRoulette.style.display = 'flex';
+
+        if (!isLocalShooter) {
           this.showBanner(`${shooter.name.toUpperCase()} KAFASINA SIKMAK ÜZERE!`, 'Tetiği çekiyor...', 'roulette');
           // Only Host triggers roulette trigger pull for bots; other human players pull their own trigger
           if (this.network.isHost && shooter && shooter.isBot) {
@@ -1236,16 +1286,131 @@ class AppController {
               this.network.sendAction('PULL_TRIGGER', {
                 seatIndex: shooterIndex,
               });
-            }, 2200);
+            }, 2600);
           }
         }
       }, 1400);
     }, 2200);
   }
 
+  updateRouletteModalUI(shooterIndex, isLocalShooter) {
+    const shooter = (this.engine.players && this.engine.players.find(p => (p.seat !== undefined ? Number(p.seat) : Number(p.seatIndex)) === shooterIndex)) || (this.engine.players && this.engine.players[shooterIndex]) || { name: 'Oyuncu', seat: shooterIndex };
+    const shotsFired = this.engine.shotsFired || 0;
+    const remaining = Math.max(1, 6 - shotsFired);
+    const oddsStr = `1/${remaining}`;
+    const percent = ((1 / remaining) * 100).toFixed(1);
+
+    // Victim info
+    const avatar = getAvatarForPlayer(shooter, shooterIndex);
+    if (this.dom.rouletteVictimAvatar) {
+      this.dom.rouletteVictimAvatar.innerHTML = renderAvatarHTML(avatar, shooterIndex, 48, true);
+    }
+    if (this.dom.rouletteVictimName) {
+      this.dom.rouletteVictimName.textContent = isLocalShooter 
+        ? 'NAMLU ŞAKAKLARINDA! (SEN)' 
+        : `${shooter.name.toUpperCase()} NAMLUYA KARŞI!`;
+    }
+    if (this.dom.rouletteVictimSub) {
+      this.dom.rouletteVictimSub.textContent = isLocalShooter
+        ? 'Tetiği çekmek için butona dokun! Haznede canlı kurşun olabilir...'
+        : `${shooter.name} elini silaha götürüyor. Tetiği çekmesi bekleniyor...`;
+    }
+
+    // Odds badge & percent
+    if (this.dom.rouletteModalOdds) {
+      this.dom.rouletteModalOdds.textContent = `RİSK: ${oddsStr}`;
+    }
+    if (this.dom.rouletteOddsPercent) {
+      this.dom.rouletteOddsPercent.textContent = `%${percent} PATLAMA İHTİMALİ`;
+      if (remaining <= 2) {
+        this.dom.rouletteOddsPercent.style.color = '#ff4757';
+      } else if (remaining <= 4) {
+        this.dom.rouletteOddsPercent.style.color = '#ffa502';
+      } else {
+        this.dom.rouletteOddsPercent.style.color = '#2ed573';
+      }
+    }
+
+    // Update 6 Chambers
+    for (let i = 0; i < 6; i++) {
+      const chamberEl = document.querySelector(`.chamber-hole.chamber-${i}`);
+      if (chamberEl) {
+        chamberEl.className = `chamber-hole chamber-${i}`;
+        if (i < shotsFired) {
+          chamberEl.classList.add('spent');
+        } else if (i === shotsFired) {
+          chamberEl.classList.add('active-firing');
+        } else {
+          chamberEl.classList.add('pending');
+        }
+      }
+    }
+
+    // Ensure shot-fired class is removed when opening roulette modal
+    if (this.dom.modalRoulette) {
+      this.dom.modalRoulette.classList.remove('shot-fired');
+    }
+
+    if (this.dom.rouletteHazardIconSlot) this.dom.rouletteHazardIconSlot.innerHTML = ICONS.WARNING_TRIANGLE;
+    if (this.dom.cylinderCoreIconSlot) this.dom.cylinderCoreIconSlot.innerHTML = ICONS.SKULL;
+    if (this.dom.triggerIconSlot) this.dom.triggerIconSlot.innerHTML = ICONS.TRIGGER;
+    if (this.dom.triggerReticleIconSlot) this.dom.triggerReticleIconSlot.innerHTML = ICONS.CROSSHAIR;
+
+    // Trigger vs Spectator display
+    if (isLocalShooter) {
+      if (this.dom.btnPullTrigger) {
+        this.dom.btnPullTrigger.style.display = 'inline-flex';
+        this.dom.btnPullTrigger.disabled = false;
+        this.dom.btnPullTrigger.classList.remove('trigger-pulled');
+        const mainLabel = this.dom.btnPullTrigger.querySelector('.trigger-main-label');
+        if (mainLabel) mainLabel.textContent = 'TETİĞİ ÇEK';
+      }
+      if (this.dom.rouletteSpectatorWaiting) {
+        this.dom.rouletteSpectatorWaiting.style.display = 'none';
+      }
+      if (this.dom.triggerHammerIconSlot) {
+        this.dom.triggerHammerIconSlot.innerHTML = ICONS.HAMMER;
+      }
+      if (this.dom.triggerCockLabel) {
+        this.dom.triggerCockLabel.textContent = 'HOROZ GERİDE // TETİK KURULU';
+      }
+    } else {
+      if (this.dom.btnPullTrigger) {
+        this.dom.btnPullTrigger.style.display = 'none';
+      }
+      if (this.dom.rouletteSpectatorWaiting) {
+        this.dom.rouletteSpectatorWaiting.style.display = 'flex';
+      }
+      if (this.dom.spectatorIconSlot) {
+        this.dom.spectatorIconSlot.innerHTML = ICONS.HOURGLASS;
+      }
+      if (this.dom.spectatorVictimName) {
+        this.dom.spectatorVictimName.textContent = shooter.name;
+      }
+      if (this.dom.triggerHammerIconSlot) {
+        this.dom.triggerHammerIconSlot.innerHTML = ICONS.HOURGLASS;
+      }
+      if (this.dom.triggerCockLabel) {
+        this.dom.triggerCockLabel.textContent = 'OYUNCUNUN TETİĞİ ÇEKMESİ BEKLENİYOR...';
+      }
+    }
+
+    // Cylinder spin animation
+    const cylinderGraphic = document.getElementById('cylinder-graphic');
+    if (cylinderGraphic) {
+      cylinderGraphic.classList.remove('spinning');
+      void cylinderGraphic.offsetWidth;
+      cylinderGraphic.classList.add('spinning');
+    }
+  }
+
   handleRouletteResultSequence(result) {
-    this.dom.modalRoulette.style.display = 'none';
     soundEngine.stopHeartbeat();
+
+    // Immediately add shot-fired to slide down the bottom HUD and reveal the 3D gun unobstructed
+    if (this.dom.modalRoulette) {
+      this.dom.modalRoulette.classList.add('shot-fired');
+    }
 
     const shooterIndex = result.shooterIndex ?? this.engine.pendingShooterIndex ?? 0;
     const isLocalShooter = (shooterIndex === this.localSeatIndex);
@@ -1256,17 +1421,28 @@ class AppController {
       this.triggerScreenFlashRed();
       this.triggerScreenShake('heavy');
 
+      if (navigator.vibrate) {
+        navigator.vibrate([100, 50, 200]);
+      }
+
+      // Mark the active chamber hole as exploded
+      const activeChamber = document.querySelector(`.chamber-hole.chamber-${Math.max(0, this.engine.shotsFired - 1)}`);
+      if (activeChamber) {
+        activeChamber.style.background = '#ff0000';
+        activeChamber.style.boxShadow = '0 0 25px #ff0000';
+      }
+
       if (isLocalShooter) {
         if (result.isDead) {
-          this.showBanner('💥 GÜM! KAFANDAN VURULDUN!', 'Masaya veda ettin! Tüm canların tükendi.', 'roulette');
+          this.showBanner('GÜM! KAFANDAN VURULDUN!', 'Masaya veda ettin! Tüm canların tükendi.', 'roulette');
         } else {
-          this.showBanner('💥 GÜM! VURULDUN!', `1 can kaybettin! Kalan canın: ${result.livesRemaining}`, 'roulette');
+          this.showBanner('GÜM! VURULDUN!', `1 can kaybettin! Kalan canın: ${result.livesRemaining}`, 'roulette');
         }
       } else {
         if (result.isDead) {
-          this.showBanner('💥 GÜM! KAFASINDAN VURULDU!', `${result.shooterName} masaya veda etti!`, 'roulette');
+          this.showBanner('GÜM! KAFASINDAN VURULDU!', `${result.shooterName} masaya veda etti!`, 'roulette');
         } else {
-          this.showBanner('💥 GÜM! VURULDU!', `${result.shooterName} 1 can kaybetti! Kalan canı: ${result.livesRemaining}`, 'roulette');
+          this.showBanner('GÜM! VURULDU!', `${result.shooterName} 1 can kaybetti! Kalan canı: ${result.livesRemaining}`, 'roulette');
         }
       }
     } else {
@@ -1274,12 +1450,22 @@ class AppController {
       this.scene.releaseHammerAnimation(false, shooterIndex);
       this.triggerScreenShake('light');
 
+      if (navigator.vibrate) {
+        navigator.vibrate(60);
+      }
+
       if (isLocalShooter) {
-        this.showBanner('⚡ KLİK! BOŞ ÇIKTI!', 'Şanslısın! Hazne boştu ve HAYATTA KALDIN!', 'truth');
+        this.showBanner('KLİK! BOŞ ÇIKTI!', 'Şanslısın! Hazne boştu ve HAYATTA KALDIN!', 'truth');
       } else {
-        this.showBanner('⚡ KLİK! BOŞ ÇIKTI!', `${result.shooterName} kafasına sıktı ve hayatta kaldı!`, 'truth');
+        this.showBanner('KLİK! BOŞ ÇIKTI!', `${result.shooterName} kafasına sıktı ve hayatta kaldı!`, 'truth');
       }
     }
+
+    // Close the roulette modal after 1.8s so players fully witness the muzzle blast, recoil and smoke
+    setTimeout(() => {
+      this.dom.modalRoulette.style.display = 'none';
+      this.dom.modalRoulette.classList.remove('shot-fired');
+    }, 1800);
 
     setTimeout(() => {
       this.scene.clearTableCards();
@@ -1379,6 +1565,12 @@ class AppController {
         this.network.sendAction('PLAY_CARDS', {
           seatIndex: botPlayer.seat,
           cardIds: decision.cardIds,
+        });
+      } else if (decision.action === 'PASS') {
+        soundEngine.playCardSlide();
+        this.showBanner(`${botPlayer.name.toUpperCase()} PAS GEÇTİ`, 'Kartı kalmadığı için sırasını devretti.', 'turn');
+        this.network.sendAction('PASS', {
+          seatIndex: botPlayer.seat,
         });
       }
     }, thinkTime);

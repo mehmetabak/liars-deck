@@ -159,9 +159,6 @@
             <span id="liar-icon-slot"></span> YALANCISIN!
           </button>
         </div>
-        <button id="btn-quick-bot" class="balatro-btn btn-gold btn-bot-sub">
-          <span id="bot-icon-slot"></span> BOT EKLE / DEĞİŞTİR
-        </button>
       </div>
     </footer>
   </div>
@@ -436,22 +433,80 @@
     </div>
   </div>
 
-  <!-- MODAL 3: Russian Roulette Trigger Tension Modal -->
-  <div id="modal-roulette" class="modal-overlay" style="display: none;">
-    <div class="modal-box roulette-trigger-modal">
-      <div id="modal-skull-icon"
-        style="display: flex; justify-content: center; margin-bottom: 10px; color: var(--joker-red);"></div>
-      <div class="modal-title" style="color: #ff4757;">RUS RULETİ ZAMANI!</div>
-      <div id="roulette-victim-name" class="modal-desc" style="font-size: 1.15rem; color: #fff; font-weight: bold;">
-        [OYUNCU] NAMLUYA KARŞI!
+  <!-- MODAL 3: Russian Roulette Tension & Cinematic HUD (Center 3D Gun Remains 100% Visible) -->
+  <div id="modal-roulette" class="roulette-hud-overlay" style="display: none;">
+    <!-- Tension Edge Vignette (Center is completely transparent for 3D gun) -->
+    <div class="roulette-cinematic-vignette"></div>
+
+    <!-- TOP HUD: Danger Tag, Victim Info & Cylinder Status -->
+    <div class="roulette-top-hud">
+      <div class="roulette-top-card">
+        <div class="roulette-danger-tag">
+          <span id="roulette-hazard-icon-slot" class="hud-svg-slot"></span>
+          <span>RUS RULETİ // ÖLÜMCÜL RİSK</span>
+        </div>
+
+        <div class="roulette-victim-row">
+          <div class="victim-avatar-slot" id="roulette-victim-avatar"></div>
+          <div class="victim-details">
+            <div id="roulette-victim-name" class="victim-name-text">[OYUNCU] NAMLUYA KARŞI!</div>
+            <div id="roulette-victim-sub" class="victim-sub-text">Soğuk namlu şakağına dayandı...</div>
+          </div>
+        </div>
+
+        <!-- 6-Chamber Revolver Machined Cylinder Rack -->
+        <div class="roulette-cylinder-rack">
+          <div class="cylinder-housing" id="cylinder-graphic">
+            <div class="cylinder-core">
+              <span id="cylinder-core-icon-slot" class="hud-svg-slot"></span>
+            </div>
+            <!-- 6 Chambers arranged radially -->
+            <div class="chamber-hole chamber-0" data-chamber="0"><div class="bullet-indicator"></div></div>
+            <div class="chamber-hole chamber-1" data-chamber="1"><div class="bullet-indicator"></div></div>
+            <div class="chamber-hole chamber-2" data-chamber="2"><div class="bullet-indicator"></div></div>
+            <div class="chamber-hole chamber-3" data-chamber="3"><div class="bullet-indicator"></div></div>
+            <div class="chamber-hole chamber-4" data-chamber="4"><div class="bullet-indicator"></div></div>
+            <div class="chamber-hole chamber-5" data-chamber="5"><div class="bullet-indicator"></div></div>
+          </div>
+
+          <div class="cylinder-hud-stats">
+            <div class="roulette-odds-badge" id="roulette-modal-odds">RİSK: 1/6</div>
+            <div class="roulette-odds-percent" id="roulette-odds-percent">%16.6 PATLAMA İHTİMALİ</div>
+          </div>
+        </div>
       </div>
-      <div class="roulette-odds-badge" id="roulette-modal-odds">
-        RİSK: 1/6
+    </div>
+
+    <!-- BOTTOM HUD: Tactile Mechanical Trigger Pull Console -->
+    <div class="roulette-bottom-hud">
+      <!-- Mechanical Hammer Status Bar -->
+      <div class="trigger-cock-status" id="trigger-cock-status">
+        <span id="trigger-hammer-icon-slot" class="hud-svg-slot"></span>
+        <span id="trigger-cock-label">HOROZ GERİDE // TETİK KURULU</span>
       </div>
-      <button id="btn-pull-trigger" class="balatro-btn btn-liar"
-        style="width: 100%; font-size: 1.25rem; padding: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 10px;">
-        <span id="trigger-crosshair-icon"></span> TETİĞİ ÇEK!
+
+      <!-- Pull Trigger Interactive Button -->
+      <button id="btn-pull-trigger" class="tactile-trigger-btn" type="button">
+        <div class="trigger-guard-slot">
+          <span id="trigger-icon-slot" class="hud-svg-slot"></span>
+        </div>
+        <div class="trigger-btn-content">
+          <span class="trigger-main-label">TETİĞİ ÇEK</span>
+          <span class="trigger-sub-hint">DOKUN VE ATEŞLE</span>
+        </div>
+        <div class="trigger-reticle-slot">
+          <span id="trigger-reticle-icon-slot" class="hud-svg-slot"></span>
+        </div>
       </button>
+
+      <!-- Spectator Waiting Message -->
+      <div id="roulette-spectator-waiting" class="roulette-spectator-box" style="display: none;">
+        <div class="spectator-icon-container" id="spectator-icon-slot"></div>
+        <div class="spectator-msg-text">
+          <strong id="spectator-victim-name">[OYUNCU]</strong> tetiği çekiyor...
+          <div class="spectator-sub-text">Nefesler tutuldu, namludan alev mi çıkacak klik mi?</div>
+        </div>
+      </div>
     </div>
   </div>
 

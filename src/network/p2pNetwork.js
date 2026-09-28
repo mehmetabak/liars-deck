@@ -598,6 +598,8 @@ export class P2PNetwork {
         this.engine.callLiar(payload.seatIndex);
       } else if (actionType === 'PULL_TRIGGER') {
         this.engine.pullRouletteTrigger();
+      } else if (actionType === 'PASS') {
+        this.engine.passTurn(payload.seatIndex);
       }
       this.broadcastState();
     }
@@ -945,6 +947,8 @@ export class P2PNetwork {
         this.engine.callLiar(payload.seatIndex);
       } else if (actionType === 'PULL_TRIGGER') {
         this.engine.pullRouletteTrigger();
+      } else if (actionType === 'PASS') {
+        this.engine.passTurn(payload.seatIndex);
       }
       this.broadcastState();
     } else if (this.hostConnection && this.hostConnection.open) {
