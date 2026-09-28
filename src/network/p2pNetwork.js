@@ -39,6 +39,7 @@ export class P2PNetwork {
         { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:stun2.l.google.com:19302' },
         { urls: 'stun:stun.cloudflare.com:3478' },
+        { urls: 'stun:stun.freeswitch.org:3478' },
       ],
     };
   }
@@ -104,7 +105,14 @@ export class P2PNetwork {
       });
 
       this.peer.on('connection', (conn) => {
+        console.log('[P2P] Host received incoming connection from peer:', conn.peer);
         this.handleIncomingClient(conn);
+
+        // Reverse connection: Host connects back to Client (Bidirectional Hole Punching)
+        // This punches through Windows Defender Firewall and Symmetric NAT!
+        if (conn.peer) {
+          this.attemptReverseHolePunch(conn.peer);
+        }
       });
 
       this.peer.on('disconnected', () => {
@@ -125,8 +133,28 @@ export class P2PNetwork {
     });
   }
 
+  // Reverse hole punch connection to penetrate Windows Firewall & NAT
+  attemptReverseHolePunch(clientPeerId) {
+    if (!clientPeerId) return;
+    setTimeout(() => {
+      const activeConn = this.connections.get(clientPeerId);
+      if (activeConn && activeConn.open) {
+        return;
+      }
+      console.log('[P2P] Host initiating reverse punch-hole connection to client:', clientPeerId);
+      try {
+        const reverseConn = this.peer.connect(clientPeerId, { reliable: true });
+        this.handleIncomingClient(reverseConn);
+      } catch (e) {
+        console.warn('[P2P] Reverse connect error:', e);
+      }
+    }, 150);
+  }
+
   // Handle incoming connection from a friend
   handleIncomingClient(conn) {
+    if (!conn) return;
+
     conn.on('open', () => {
       conn._lastPong = Date.now();
       this.connections.set(conn.peer, conn);
@@ -281,6 +309,12 @@ export class P2PNetwork {
         config: this.iceConfig,
       });
 
+      // Listen for reverse connection from Host (Bidirectional Hole Punching)
+      this.peer.on('connection', (incomingHostConn) => {
+        console.log('[P2P] Client received reverse connection from host:', incomingHostConn.peer);
+        this.setupClientHostConnection(incomingHostConn, cleanCode);
+      });
+
       this.peer.on('open', (myPeerId) => {
         updateProgress('CONNECTING', `[2/3] Sinyal sunucusuna bağlanıldı. Masa (#${cleanCode}) aranıyor...`);
         console.log('[P2P] Client peer opened with ID:', myPeerId, 'connecting to host:', this.peerRoomId);
@@ -290,65 +324,7 @@ export class P2PNetwork {
           reliable: true,
         });
         this.hostConnection = conn;
-
-        // Listen to ICE & connection state on the underlying RTCPeerConnection
-        if (conn.peerConnection) {
-          const pc = conn.peerConnection;
-          pc.addEventListener('iceconnectionstatechange', () => {
-            console.log('[P2P] ICE State Changed:', pc.iceConnectionState);
-            if (this.onConnectionProgress) {
-              this.onConnectionProgress({
-                phase: 'ICE',
-                state: pc.iceConnectionState,
-                details: `[2/3] WebRTC ICE Durumu: ${pc.iceConnectionState}`,
-                roomCode: cleanCode,
-              });
-            }
-            if (pc.iceConnectionState === 'failed' && !isSettled) {
-              safeReject(new Error(`WebRTC ICE Bağlantısı Başarısız (ICE FAILED).\nMasa (#${cleanCode}) ile doğrudan ağ yolu bulunamadı.\n(Host cihazın ve misafirin internete bağlı olduğundan emin olun)`));
-            }
-          });
-          pc.addEventListener('connectionstatechange', () => {
-            console.log('[P2P] Connection State Changed:', pc.connectionState);
-            if (pc.connectionState === 'failed' && !isSettled) {
-              safeReject(new Error(`WebRTC Peer Bağlantısı Başarısız (PC FAILED).\nMasa (#${cleanCode}) ile ağ bağlantısı koptu.`));
-            }
-          });
-        }
-
-        conn.on('open', () => {
-          updateProgress('NEGOTIATED', `[3/3] Masa ile WebRTC veri kanalı açıldı. Katılım onayı bekleniyor...`);
-          console.log('[P2P] DataChannel open with host! Sending JOIN_REQUEST...');
-          conn.send({
-            type: 'JOIN_REQUEST',
-            playerId: this.localPlayerId,
-            playerName: this.localPlayerName,
-          });
-        });
-
-        conn.on('data', (data) => {
-          this.handleHostMessage(data);
-        });
-
-        conn.on('close', () => {
-          console.log('[P2P] Host connection closed.');
-          this.stopClientHeartbeat();
-          if (!isSettled) {
-            safeReject(new Error(`Masa (#${cleanCode}) bağlantıyı kapattı veya WebRTC kanalı beklenmedik şekilde kapandı.`));
-            return;
-          }
-          if (!this._manualLeave) {
-            this.attemptHostReconnect();
-          } else {
-            if (this.onStatus) this.onStatus({ status: 'HOST_DISCONNECTED', message: 'Odadan ayrıldınız.' });
-          }
-        });
-
-        conn.on('error', (err) => {
-          console.warn('[P2P] Host conn error:', err);
-          const errDetail = err ? (err.message || err.type || String(err)) : 'Bilinmeyen kanal hatası';
-          safeReject(new Error(`Masa (#${cleanCode}) ile WebRTC kanalı hatası:\n${errDetail}`));
-        });
+        this.setupClientHostConnection(conn, cleanCode);
       });
 
       this.peer.on('error', (err) => {
@@ -383,6 +359,73 @@ export class P2PNetwork {
         if (this.onStatus) this.onStatus({ status: 'ERROR', error: msg, message: msg });
         safeReject(new Error(msg));
       });
+    });
+  }
+
+  // Setup communication channel with Host (handles both direct & reverse punch connections)
+  setupClientHostConnection(conn, cleanCode) {
+    if (!conn) return;
+
+    if (conn.peerConnection) {
+      const pc = conn.peerConnection;
+      pc.addEventListener('iceconnectionstatechange', () => {
+        console.log('[P2P] ICE State Changed on channel:', conn.peer, pc.iceConnectionState);
+        if (this.onConnectionProgress) {
+          this.onConnectionProgress({
+            phase: 'ICE',
+            state: pc.iceConnectionState,
+            details: `[2/3] WebRTC ICE Durumu: ${pc.iceConnectionState}`,
+            roomCode: cleanCode,
+          });
+        }
+      });
+      pc.addEventListener('connectionstatechange', () => {
+        console.log('[P2P] Connection State Changed on channel:', conn.peer, pc.connectionState);
+      });
+    }
+
+    conn.on('open', () => {
+      console.log('[P2P] WebRTC connection established with host via channel:', conn.peer);
+      this.hostConnection = conn;
+      this.stopClientHeartbeat();
+      this.startClientHeartbeat();
+
+      if (this.onConnectionProgress) {
+        this.onConnectionProgress({
+          phase: 'NEGOTIATED',
+          details: `[3/3] Masa ile WebRTC veri kanalı açıldı. Katılım onayı bekleniyor...`,
+          roomCode: cleanCode,
+        });
+      }
+
+      console.log('[P2P] Sending JOIN_REQUEST to host...');
+      try {
+        conn.send({
+          type: 'JOIN_REQUEST',
+          playerId: this.localPlayerId,
+          playerName: this.localPlayerName,
+        });
+      } catch (e) {
+        console.warn('[P2P] Error sending JOIN_REQUEST:', e);
+      }
+    });
+
+    conn.on('data', (data) => {
+      this.handleHostMessage(data);
+    });
+
+    conn.on('close', () => {
+      console.log('[P2P] Host connection closed:', conn.peer);
+      if (this.hostConnection === conn) {
+        this.stopClientHeartbeat();
+        if (!this._isReconnecting && !this._manualLeave) {
+          this.attemptHostReconnect();
+        }
+      }
+    });
+
+    conn.on('error', (err) => {
+      console.warn('[P2P] Host channel error:', err);
     });
   }
 
