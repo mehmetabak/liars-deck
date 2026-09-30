@@ -19,6 +19,9 @@ class AppController {
     this.activeBotTimer = null;
     this.isCrtEnabled = true;
     this.selectedStartingLives = 2; // Default 2 lives
+    this.selectedGameMode = 'CLASSIC'; // 'CLASSIC' | 'GAMBIT'
+    this.selectedBulletCount = 1; // Default 1 bullet in chamber (1..6)
+    this.activeBotBidTimer = null;
     this.lastProcessedActionKey = null; // Tracks last action to avoid duplicate table card adds
 
     // DOM Elements
@@ -147,6 +150,42 @@ class AppController {
       btnVictoryRematch: document.getElementById('btn-victory-rematch'),
       btnVictoryLobby: document.getElementById('btn-victory-lobby'),
       btnVictoryGuestLobby: document.getElementById('btn-victory-guest-lobby'),
+
+      // Staging Game Mode Selector
+      stagingModeSelector: document.getElementById('staging-mode-selector'),
+      btnStagingModeClassic: document.getElementById('btn-staging-mode-classic'),
+      btnStagingModeGambit: document.getElementById('btn-staging-mode-gambit'),
+      stagingGambitInfo: document.getElementById('staging-gambit-info'),
+
+      // Gambit Action Bar
+      gambitActionBar: document.getElementById('gambit-action-bar'),
+      btnGambitBurn: document.getElementById('btn-gambit-burn'),
+      gambitBurnBadge: document.getElementById('gambit-burn-badge'),
+      btnGambitRetract: document.getElementById('btn-gambit-retract'),
+      gambitRetractBadge: document.getElementById('gambit-retract-badge'),
+      btnGambitKozShield: document.getElementById('btn-gambit-koz-shield'),
+      btnGambitKozPressure: document.getElementById('btn-gambit-koz-pressure'),
+      gambitTokenDisplay: document.getElementById('gambit-token-display'),
+      gambitTokenCount: document.getElementById('gambit-token-count'),
+
+      // Bid Phase Overlay
+      bidPhaseOverlay: document.getElementById('bid-phase-overlay'),
+      bidPhaseStatus: document.getElementById('bid-phase-status'),
+      btnBidAce: document.getElementById('btn-bid-ace'),
+      btnBidKing: document.getElementById('btn-bid-king'),
+      btnBidQueen: document.getElementById('btn-bid-queen'),
+      btnBidPass: document.getElementById('btn-bid-pass'),
+
+      // Roulette Safe Token button
+      btnRouletteToken: document.getElementById('btn-roulette-token'),
+      rouletteTokenIcon: document.getElementById('roulette-token-icon'),
+
+      // Bullet Count Selectors & Pass Icon
+      labelLobbyBullets: document.getElementById('label-lobby-bullets'),
+      stagingBulletsLabel: document.getElementById('staging-bullets-label'),
+      bidPassIcon: document.getElementById('bid-pass-icon'),
+      lobbyBulletIcon: document.getElementById('lobby-bullet-icon'),
+      stagingBulletIcon: document.getElementById('staging-bullet-icon'),
     };
 
     this.init();
@@ -167,6 +206,7 @@ class AppController {
     this.setupIcons();
     this.initCrtState();
     this.initSeatCards();
+    this.updateBulletCountUI();
 
     // 5. Bind UI Events
     this.bindEvents();
@@ -257,6 +297,31 @@ class AppController {
     if (modalErrorHazard) modalErrorHazard.innerHTML = ICONS.WARNING_TRIANGLE;
     const copyModalErrorIcon = document.getElementById('copy-modal-error-icon');
     if (copyModalErrorIcon) copyModalErrorIcon.innerHTML = ICONS.COPY;
+
+    // Gambit mode vector icons
+    const gambitBurnIcon = document.getElementById('gambit-burn-icon');
+    if (gambitBurnIcon) gambitBurnIcon.innerHTML = ICONS.FIRE_BURN;
+    const gambitRetractIcon = document.getElementById('gambit-retract-icon');
+    if (gambitRetractIcon) gambitRetractIcon.innerHTML = ICONS.UNDO;
+    const gambitShieldIcon = document.getElementById('gambit-shield-icon');
+    if (gambitShieldIcon) gambitShieldIcon.innerHTML = ICONS.SHIELD;
+    const gambitPressureIcon = document.getElementById('gambit-pressure-icon');
+    if (gambitPressureIcon) gambitPressureIcon.innerHTML = ICONS.BOLT;
+    const gambitTokenIcon = document.getElementById('gambit-token-icon');
+    if (gambitTokenIcon) gambitTokenIcon.innerHTML = ICONS.TOKEN;
+    const bidPhaseIcon = document.getElementById('bid-phase-icon');
+    if (bidPhaseIcon) bidPhaseIcon.innerHTML = ICONS.GAVEL;
+    const stagingModeClassicIcon = document.getElementById('staging-mode-classic-icon');
+    if (stagingModeClassicIcon) stagingModeClassicIcon.innerHTML = ICONS.CARDS;
+    const stagingModeGambitIcon = document.getElementById('staging-mode-gambit-icon');
+    if (stagingModeGambitIcon) stagingModeGambitIcon.innerHTML = ICONS.GAMBIT_STAR;
+    const rouletteTokenIcon = document.getElementById('roulette-token-icon');
+    if (rouletteTokenIcon) rouletteTokenIcon.innerHTML = ICONS.TOKEN;
+
+    // Pass turn vector icon (replaces emoji ⏭️)
+    if (this.dom.bidPassIcon) this.dom.bidPassIcon.innerHTML = ICONS.PASS_TURN;
+    if (this.dom.lobbyBulletIcon) this.dom.lobbyBulletIcon.innerHTML = ICONS.BULLET;
+    if (this.dom.stagingBulletIcon) this.dom.stagingBulletIcon.innerHTML = ICONS.BULLET;
   }
 
   initCrtState() {
@@ -393,6 +458,15 @@ class AppController {
       });
     }
 
+    // Lobby Bullet Count Buttons (1 to 6 live bullets)
+    document.querySelectorAll('.lobby-bullet-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        soundEngine.playClick();
+        const count = parseInt(e.currentTarget.getAttribute('data-count'), 10);
+        this.setBulletCount(count);
+      });
+    });
+
     this.dom.btnPlaySolo.addEventListener('click', () => {
       soundEngine.playClick();
       this.clearSession();
@@ -414,6 +488,7 @@ class AppController {
       this.dom.lobbyStatusMsg.textContent = 'Yeni oda kuruluyor (WebRTC)...';
       this.showLobbyProgress('Yeni masa kuruluyor ve PeerJS sinyal sunucusuna bağlanılıyor...');
       try {
+        this.network.setBulletCount(this.selectedBulletCount);
         await this.network.createRoom(null, name, this.selectedStartingLives);
         this.hideLobbyProgress();
         this.localSeatIndex = 0;
@@ -556,6 +631,37 @@ class AppController {
       });
     }
 
+    if (this.dom.btnStagingModeClassic) {
+      this.dom.btnStagingModeClassic.addEventListener('click', () => {
+        if (!this.network.isHost && this.network.displayRoomCode !== 'SOLO') return;
+        soundEngine.playClick();
+        this.selectedGameMode = 'CLASSIC';
+        this.network.setGameMode('CLASSIC');
+        this.renderStagingRoom();
+      });
+    }
+
+    if (this.dom.btnStagingModeGambit) {
+      this.dom.btnStagingModeGambit.addEventListener('click', () => {
+        if (!this.network.isHost && this.network.displayRoomCode !== 'SOLO') return;
+        soundEngine.playClick();
+        this.selectedGameMode = 'GAMBIT';
+        this.network.setGameMode('GAMBIT');
+        this.renderStagingRoom();
+      });
+    }
+
+    // Staging Bullet Count Buttons (1 to 6 live bullets)
+    document.querySelectorAll('.staging-bullet-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        if (!this.network.isHost && this.network.displayRoomCode !== 'SOLO') return;
+        soundEngine.playClick();
+        const count = parseInt(e.currentTarget.getAttribute('data-count'), 10);
+        this.setBulletCount(count);
+        this.renderStagingRoom();
+      });
+    });
+
     if (this.dom.btnStagingStart) {
       this.dom.btnStagingStart.addEventListener('click', () => {
         if (!this.network.isHost) return;
@@ -675,6 +781,83 @@ class AppController {
         seatIndex: shooterIndex,
       });
     });
+
+    // Gambit Safe Token Use in Roulette
+    if (this.dom.btnRouletteToken) {
+      this.dom.btnRouletteToken.addEventListener('click', () => {
+        soundEngine.playClick();
+        const shooterIndex = this.engine.pendingShooterIndex !== null ? this.engine.pendingShooterIndex : this.localSeatIndex;
+        this.network.sendAction('USE_TOKEN', {
+          seatIndex: shooterIndex,
+        });
+        this.dom.btnRouletteToken.disabled = true;
+        this.showBanner('SAFE TOKEN KULLANILDI!', 'Haznedeki kurşun 1 ileri kaydırıldı!', 'truth');
+      });
+    }
+
+    // Gambit Bid Phase Buttons
+    const handleBidClick = (rank) => {
+      soundEngine.playClick();
+      const bidButtons = [this.dom.btnBidAce, this.dom.btnBidKing, this.dom.btnBidQueen, this.dom.btnBidPass];
+      bidButtons.forEach(b => { if (b) b.disabled = true; });
+      this.network.sendAction('BID', {
+        seatIndex: this.localSeatIndex,
+        rank: rank,
+      });
+    };
+
+    if (this.dom.btnBidAce) this.dom.btnBidAce.addEventListener('click', () => handleBidClick('A'));
+    if (this.dom.btnBidKing) this.dom.btnBidKing.addEventListener('click', () => handleBidClick('K'));
+    if (this.dom.btnBidQueen) this.dom.btnBidQueen.addEventListener('click', () => handleBidClick('Q'));
+    if (this.dom.btnBidPass) this.dom.btnBidPass.addEventListener('click', () => handleBidClick(null));
+
+    // Gambit In-Game Action Bar Buttons
+    if (this.dom.btnGambitBurn) {
+      this.dom.btnGambitBurn.addEventListener('click', () => {
+        if (this.selectedCardIds.size !== 1) return;
+        soundEngine.playCardSlide();
+        const cardId = Array.from(this.selectedCardIds)[0];
+        this.selectedCardIds.clear();
+        this.network.sendAction('BURN_CARD', {
+          seatIndex: this.localSeatIndex,
+          cardId: cardId,
+        });
+        this.showBanner('KART YAKILDI!', '1 kartınızı gizlice desteden yok ettiniz.', 'truth');
+        this.updateHandUI(false);
+      });
+    }
+
+    if (this.dom.btnGambitRetract) {
+      this.dom.btnGambitRetract.addEventListener('click', () => {
+        soundEngine.playCardSlide();
+        this.network.sendAction('RETRACT', {
+          seatIndex: this.localSeatIndex,
+        });
+        this.showBanner('KARTLAR GERİ ÇEKİLDİ!', 'Son attığınız kartlar elinize döndü.', 'turn');
+      });
+    }
+
+    if (this.dom.btnGambitKozShield) {
+      this.dom.btnGambitKozShield.addEventListener('click', () => {
+        soundEngine.playClick();
+        this.network.sendAction('USE_KOZ', {
+          seatIndex: this.localSeatIndex,
+          kozType: 'SHIELD',
+        });
+        this.showBanner('🛡️ KALE AKTİF EDİLDİ!', 'Rulet riskini yarıya düşüren savunma kalkanı devreye girdi.', 'truth');
+      });
+    }
+
+    if (this.dom.btnGambitKozPressure) {
+      this.dom.btnGambitKozPressure.addEventListener('click', () => {
+        soundEngine.playClick();
+        this.network.sendAction('USE_KOZ', {
+          seatIndex: this.localSeatIndex,
+          kozType: 'PRESSURE',
+        });
+        this.showBanner('⚡ BASKILAMA AKTİF EDİLDİ!', 'Sıradaki oyuncu en az 2 kart oynamak zorunda bırakıldı.', 'bluff');
+      });
+    }
 
     // Victory Screen Actions: "TEKRAR OYNA / LOBİYE DÖN"
     if (this.dom.btnVictoryRematch) {
@@ -986,7 +1169,7 @@ class AppController {
       { id: 'bot_3', name: 'Bot Mert (Dengesiz)', isBot: true, botType: 'WILDCARD' },
     ];
 
-    this.engine.startNewGame(playerList, this.selectedStartingLives);
+    this.engine.startNewGame(playerList, this.selectedStartingLives, this.selectedGameMode, this.selectedBulletCount);
     this.showBanner('OYUN BAŞLADI!', 'Masa hedefine göre kartlarınızı sürün veya blöf yapın.', 'turn');
     soundEngine.playVictory();
     this.updateHandUI(true);
@@ -1141,7 +1324,7 @@ class AppController {
     const myHandCount = (myPlayer && myPlayer.hand) ? myPlayer.hand.length : 0;
 
     if (myHandCount === 0 && isAlive) {
-      this.dom.btnPlayCards.innerHTML = `<span>⏭️</span> PAS GEÇ (Kartın Yok)`;
+      this.dom.btnPlayCards.innerHTML = `<span id="pass-turn-icon-slot" style="display: inline-flex; align-items: center; margin-right: 6px;">${ICONS.PASS_TURN}</span> PAS GEÇ (Kartın Yok)`;
       this.dom.btnPlayCards.classList.add('btn-pass-mode');
       this.dom.btnPlayCards.disabled = !isMyTurn;
     } else {
@@ -1154,6 +1337,9 @@ class AppController {
 
     const canChallenge = isMyTurn && isAlive && !!this.engine.lastPlayedAction && (this.engine.lastPlayedAction.playerIndex !== this.localSeatIndex);
     this.dom.btnCallLiar.disabled = !canChallenge;
+
+    // Update Gambit Action Bar & Overlay UI
+    this.updateGambitUI(data);
 
     // Handle Pass & All Cards Exhausted announcements
     if (data.lastPass && data.lastPass.playerIndex !== this.localSeatIndex) {
@@ -1217,9 +1403,16 @@ class AppController {
       this.dom.chamberDotsContainer.appendChild(dot);
     }
 
+    const odds = (this.engine && this.engine.getChamberOdds) ? this.engine.getChamberOdds() : `${this.selectedBulletCount || 1}/${Math.max(1, total - fired)}`;
+    const [remBullets, remChambers] = odds.split('/').map(Number);
+    if (this.dom.chamberOddsVal) {
+      this.dom.chamberOddsVal.textContent = odds;
+    }
+
     if (this.dom.chamberSubText) {
-      const remaining = Math.max(1, total - fired);
-      this.dom.chamberSubText.textContent = `${remaining} haznede 1 canlı kurşun var`;
+      const remaining = remChambers || Math.max(1, total - fired);
+      const bCount = remBullets !== undefined ? remBullets : (this.selectedBulletCount || 1);
+      this.dom.chamberSubText.textContent = `${remaining} haznede ${bCount} canlı kurşun var`;
     }
   }
 
@@ -1304,6 +1497,7 @@ class AppController {
       this.updateHandUI(false);
       this.dom.btnPlayCards.disabled = (this.selectedCardIds.size === 0);
       this.dom.selectedCountSpan.textContent = this.selectedCardIds.size;
+      this.updateGambitUI();
     });
 
     return cardEl;
@@ -1368,8 +1562,9 @@ class AppController {
     const shooter = (this.engine.players && this.engine.players.find(p => (p.seat !== undefined ? Number(p.seat) : Number(p.seatIndex)) === shooterIndex)) || (this.engine.players && this.engine.players[shooterIndex]) || { name: 'Oyuncu', seat: shooterIndex };
     const shotsFired = this.engine.shotsFired || 0;
     const remaining = Math.max(1, 6 - shotsFired);
-    const oddsStr = `1/${remaining}`;
-    const percent = ((1 / remaining) * 100).toFixed(1);
+    const oddsStr = (this.engine && this.engine.getChamberOdds) ? this.engine.getChamberOdds() : `1/${remaining}`;
+    const [liveBullets, totalChambers] = oddsStr.split('/').map(Number);
+    const percent = totalChambers ? ((liveBullets / totalChambers) * 100).toFixed(1) : '16.7';
 
     // Victim info
     const avatar = getAvatarForPlayer(shooter, shooterIndex);
@@ -1393,9 +1588,10 @@ class AppController {
     }
     if (this.dom.rouletteOddsPercent) {
       this.dom.rouletteOddsPercent.textContent = `%${percent} PATLAMA İHTİMALİ`;
-      if (remaining <= 2) {
+      const pNum = parseFloat(percent);
+      if (pNum >= 60) {
         this.dom.rouletteOddsPercent.style.color = '#ff4757';
-      } else if (remaining <= 4) {
+      } else if (pNum >= 30) {
         this.dom.rouletteOddsPercent.style.color = '#ffa502';
       } else {
         this.dom.rouletteOddsPercent.style.color = '#2ed573';
@@ -1436,6 +1632,18 @@ class AppController {
         const mainLabel = this.dom.btnPullTrigger.querySelector('.trigger-main-label');
         if (mainLabel) mainLabel.textContent = 'TETİĞİ ÇEK';
       }
+      if (this.dom.btnRouletteToken) {
+        const gambit = this.engine.gambit;
+        const myTokens = (gambit && gambit.safeTokens) ? (gambit.safeTokens[shooterIndex] || 0) : 0;
+        const isGambit = (this.engine.gameMode === 'GAMBIT');
+        if (isGambit && myTokens > 0) {
+          this.dom.btnRouletteToken.style.display = 'inline-flex';
+          this.dom.btnRouletteToken.disabled = false;
+          this.dom.btnRouletteToken.innerHTML = `<span id="roulette-token-icon">${ICONS.TOKEN}</span> SAFE TOKEN KULLAN (${myTokens} ADET)`;
+        } else {
+          this.dom.btnRouletteToken.style.display = 'none';
+        }
+      }
       if (this.dom.rouletteSpectatorWaiting) {
         this.dom.rouletteSpectatorWaiting.style.display = 'none';
       }
@@ -1448,6 +1656,9 @@ class AppController {
     } else {
       if (this.dom.btnPullTrigger) {
         this.dom.btnPullTrigger.style.display = 'none';
+      }
+      if (this.dom.btnRouletteToken) {
+        this.dom.btnRouletteToken.style.display = 'none';
       }
       if (this.dom.rouletteSpectatorWaiting) {
         this.dom.rouletteSpectatorWaiting.style.display = 'flex';
@@ -1526,9 +1737,19 @@ class AppController {
       }
 
       if (isLocalShooter) {
-        this.showBanner('KLİK! BOŞ ÇIKTI!', 'Şanslısın! Hazne boştu ve HAYATTA KALDIN!', 'truth');
+        if (result.shieldUsed) {
+          this.showBanner('🛡️ KALE SAYESİNDE KURTULDUN!', 'Koz kalkanı ölümcül mermiyi savuşturdu!', 'truth');
+        } else if (result.tokenEarned) {
+          this.showBanner('KLİK! BOŞ ÇIKTI! (+1 SAFE TOKEN)', 'Hayatta kaldın ve 1 Safe Token kazandın!', 'truth');
+        } else {
+          this.showBanner('KLİK! BOŞ ÇIKTI!', 'Şanslısın! Hazne boştu ve HAYATTA KALDIN!', 'truth');
+        }
       } else {
-        this.showBanner('KLİK! BOŞ ÇIKTI!', `${result.shooterName} kafasına sıktı ve hayatta kaldı!`, 'truth');
+        if (result.shieldUsed) {
+          this.showBanner(`🛡️ ${result.shooterName.toUpperCase()} KALE İLE KURTULDU!`, 'Koz kalkanı ölümcül kurşunu savuşturdu!', 'truth');
+        } else {
+          this.showBanner('KLİK! BOŞ ÇIKTI!', `${result.shooterName} kafasına sıktı ve hayatta kaldı!`, 'truth');
+        }
       }
     }
 
@@ -1647,6 +1868,109 @@ class AppController {
     }, thinkTime);
   }
 
+  triggerBotBid(botPlayer) {
+    if (!this.network.isHost) return;
+    if (this.activeBotBidTimer) return;
+
+    this.activeBotBidTimer = setTimeout(() => {
+      this.activeBotBidTimer = null;
+      if (this.engine.phase !== 'BID_PHASE') return;
+      const bidData = (this.engine.gambit && this.engine.gambit.bidPhase);
+      if (!bidData || bidData.currentBidderIndex !== botPlayer.seat) return;
+
+      // Realistic non-AI random choice among A, K, Q or pass (null)
+      const options = ['A', 'K', 'Q', null];
+      const chosen = options[Math.floor(Math.random() * options.length)];
+      this.network.sendAction('BID', {
+        seatIndex: botPlayer.seat,
+        rank: chosen,
+      });
+    }, 1000);
+  }
+
+  updateGambitUI(data = {}) {
+    const gameMode = this.engine.gameMode || data.gameMode || this.selectedGameMode || 'CLASSIC';
+    const isGambit = (gameMode === 'GAMBIT');
+
+    if (this.dom.gambitActionBar) {
+      this.dom.gambitActionBar.style.display = isGambit ? 'flex' : 'none';
+    }
+
+    // Bid Phase Overlay handling
+    const isBidPhase = (this.engine.phase === 'BID_PHASE' || data.phase === 'BID_PHASE');
+    if (this.dom.bidPhaseOverlay) {
+      this.dom.bidPhaseOverlay.style.display = isBidPhase ? 'flex' : 'none';
+      if (isBidPhase) {
+        const bidData = (this.engine.gambit && this.engine.gambit.bidPhase) || (data.gambit && data.gambit.bidPhase);
+        const currentBidderIdx = bidData ? bidData.currentBidderIndex : this.engine.currentTurnIndex;
+        const currentBidder = this.engine.players ? this.engine.players[currentBidderIdx] : null;
+        const isMyBidTurn = (currentBidderIdx === this.localSeatIndex);
+
+        const bidButtons = [this.dom.btnBidAce, this.dom.btnBidKing, this.dom.btnBidQueen, this.dom.btnBidPass];
+        bidButtons.forEach(b => {
+          if (b) b.disabled = !isMyBidTurn;
+        });
+
+        if (this.dom.bidPhaseStatus) {
+          if (isMyBidTurn) {
+            this.dom.bidPhaseStatus.textContent = 'Hedef kart teklifinizi seçin veya PAS geçin.';
+            this.dom.bidPhaseStatus.style.color = '#ffd32a';
+          } else if (currentBidder) {
+            this.dom.bidPhaseStatus.textContent = `${currentBidder.name.toUpperCase()} teklif veriyor...`;
+            this.dom.bidPhaseStatus.style.color = '#a4b0be';
+          }
+        }
+
+        if (this.network.isHost && currentBidder && currentBidder.isBot) {
+          this.triggerBotBid(currentBidder);
+        }
+      }
+    }
+
+    if (!isGambit) return;
+
+    // In-game Gambit Actions
+    const gambit = this.engine.gambit || data.gambit || {};
+    const burnUsed = (gambit.burnUsed && gambit.burnUsed[this.localSeatIndex]) || false;
+    const retractUsed = (gambit.retractUsed && gambit.retractUsed[this.localSeatIndex]) || false;
+    const safeTokens = (gambit.safeTokens && gambit.safeTokens[this.localSeatIndex]) || 0;
+
+    const myPlayer = (this.engine.players && this.engine.players.find(p => (p.seat !== undefined ? Number(p.seat) : Number(p.seatIndex)) === this.localSeatIndex)) || (this.engine.players && this.engine.players[this.localSeatIndex]);
+    const isMyTurn = (this.engine.currentTurnIndex === this.localSeatIndex) && (this.engine.phase === 'PLAYING');
+    const isAlive = myPlayer && !myPlayer.isDead;
+    const hasJoker = myPlayer && myPlayer.hand && myPlayer.hand.some(c => c && (c.rank === 'JOKER' || c.isJoker));
+
+    // Burn button: exactly 1 card selected from hand
+    if (this.dom.btnGambitBurn) {
+      this.dom.btnGambitBurn.disabled = !isMyTurn || !isAlive || burnUsed || (this.selectedCardIds.size !== 1);
+      if (this.dom.gambitBurnBadge) this.dom.gambitBurnBadge.textContent = burnUsed ? '0' : '1';
+      this.dom.btnGambitBurn.classList.toggle('used', !!burnUsed);
+    }
+
+    // Retract button: enabled if it's my turn, haven't used retract this round, and the last play was made by me
+    const canRetract = isMyTurn && isAlive && !retractUsed &&
+      !!this.engine.lastPlayedAction &&
+      (this.engine.lastPlayedAction.playerIndex === this.localSeatIndex);
+    if (this.dom.btnGambitRetract) {
+      this.dom.btnGambitRetract.disabled = !canRetract;
+      if (this.dom.gambitRetractBadge) this.dom.gambitRetractBadge.textContent = retractUsed ? '0' : '1';
+      this.dom.btnGambitRetract.classList.toggle('used', !!retractUsed);
+    }
+
+    // Koz buttons: Shield & Pressure
+    if (this.dom.btnGambitKozShield) {
+      this.dom.btnGambitKozShield.disabled = !isMyTurn || !isAlive || !hasJoker || !!gambit.shieldActive;
+    }
+    if (this.dom.btnGambitKozPressure) {
+      this.dom.btnGambitKozPressure.disabled = !isMyTurn || !isAlive || !hasJoker || (gambit.pressureTarget !== null && gambit.pressureTarget !== undefined);
+    }
+
+    // Token count display
+    if (this.dom.gambitTokenCount) {
+      this.dom.gambitTokenCount.textContent = safeTokens;
+    }
+  }
+
   showBanner(title, sub, theme = 'turn') {
     if (this.bannerTimer) {
       clearTimeout(this.bannerTimer);
@@ -1743,6 +2067,41 @@ class AppController {
     textArea.remove();
   }
 
+  setBulletCount(count) {
+    const c = Math.max(1, Math.min(6, parseInt(count, 10) || 1));
+    this.selectedBulletCount = c;
+    if (this.network) {
+      this.network.setBulletCount(c);
+    }
+    this.updateBulletCountUI();
+  }
+
+  updateBulletCountUI() {
+    const count = this.selectedBulletCount || 1;
+    const percent = ((count / 6) * 100).toFixed(1);
+    const labelText = `${count} / 6 KURŞUN (%${percent})`;
+
+    if (this.dom.labelLobbyBullets) {
+      this.dom.labelLobbyBullets.textContent = labelText;
+    }
+    if (this.dom.stagingBulletsLabel) {
+      this.dom.stagingBulletsLabel.textContent = labelText;
+    }
+
+    document.querySelectorAll('.lobby-bullet-btn').forEach(btn => {
+      const bCount = parseInt(btn.getAttribute('data-count'), 10);
+      btn.classList.toggle('active-bullet-btn', bCount === count);
+    });
+
+    const isHost = this.network ? this.network.isHost : true;
+    const isSolo = this.network ? (this.network.displayRoomCode === 'SOLO') : false;
+    document.querySelectorAll('.staging-bullet-btn').forEach(btn => {
+      const bCount = parseInt(btn.getAttribute('data-count'), 10);
+      btn.classList.toggle('active-bullet-btn', bCount === count);
+      btn.disabled = !isHost && !isSolo;
+    });
+  }
+
   renderStagingRoom() {
     const isHost = this.network.isHost;
     const isSolo = (this.network.displayRoomCode === 'SOLO');
@@ -1780,6 +2139,19 @@ class AppController {
       this.dom.btnStagingLives2.disabled = !isHost;
       this.dom.btnStagingLives1.disabled = !isHost;
     }
+
+    const mode = this.selectedGameMode || 'CLASSIC';
+    if (this.dom.btnStagingModeClassic && this.dom.btnStagingModeGambit) {
+      this.dom.btnStagingModeClassic.className = `balatro-btn ${mode === 'CLASSIC' ? 'btn-gold active-lives-btn' : 'btn-secondary'}`;
+      this.dom.btnStagingModeGambit.className = `balatro-btn ${mode === 'GAMBIT' ? 'btn-gold active-lives-btn' : 'btn-secondary'}`;
+      this.dom.btnStagingModeClassic.disabled = !isHost && !isSolo;
+      this.dom.btnStagingModeGambit.disabled = !isHost && !isSolo;
+    }
+    if (this.dom.stagingGambitInfo) {
+      this.dom.stagingGambitInfo.style.display = (mode === 'GAMBIT') ? 'block' : 'none';
+    }
+
+    this.updateBulletCountUI();
 
     if (!this.dom.stagingSeatsList) return;
     this.dom.stagingSeatsList.innerHTML = '';
@@ -1980,6 +2352,18 @@ class AppController {
       if (state.lastAction !== undefined) {
         this.engine.lastPlayedAction = state.lastAction;
       }
+      if (state.gameMode !== undefined) {
+        this.engine.gameMode = state.gameMode;
+        this.selectedGameMode = state.gameMode;
+      }
+      if (state.bulletCount !== undefined) {
+        this.engine.bulletCount = Number(state.bulletCount);
+        this.selectedBulletCount = Number(state.bulletCount);
+        this.updateBulletCountUI();
+      }
+      if (state.gambit !== undefined) {
+        this.engine.gambit = state.gambit;
+      }
     }
 
     // Action animation on 3D table for ANY player move (Host, Client, or Bot)
@@ -2031,11 +2415,19 @@ class AppController {
         isHost: true,
         seatIndex: 0,
         startingLives: this.selectedStartingLives,
+        bulletCount: this.selectedBulletCount,
       });
       this.renderStagingRoom();
     } else if (statusObj.status === 'LOBBY_UPDATE') {
       if (statusObj.startingLives !== undefined) {
         this.selectedStartingLives = statusObj.startingLives;
+      }
+      if (statusObj.gameMode) {
+        this.selectedGameMode = statusObj.gameMode;
+      }
+      if (statusObj.bulletCount !== undefined) {
+        this.selectedBulletCount = statusObj.bulletCount;
+        this.updateBulletCountUI();
       }
       this.renderStagingRoom();
     } else if (statusObj.status === 'LOBBY_JOINED') {
@@ -2044,12 +2436,21 @@ class AppController {
       this.scene.setLocalSeat(this.localSeatIndex);
       this.initSeatCards();
       this.updateRoomUrl(statusObj.roomCode);
+      if (statusObj.gameMode) {
+        this.selectedGameMode = statusObj.gameMode;
+      }
+      if (statusObj.bulletCount !== undefined) {
+        this.selectedBulletCount = statusObj.bulletCount;
+        this.updateBulletCountUI();
+      }
       this.saveSession({
         roomCode: statusObj.roomCode,
         playerName: this.network.localPlayerName,
         isHost: false,
         seatIndex: this.localSeatIndex,
         startingLives: this.selectedStartingLives,
+        gameMode: this.selectedGameMode,
+        bulletCount: this.selectedBulletCount,
       });
       this.renderStagingRoom();
       this.showStagingToast(`ODAYA KATILDINIZ! (Koltuk #${this.localSeatIndex + 1})`);
@@ -2066,6 +2467,13 @@ class AppController {
       if (statusObj.startingLives !== undefined) {
         this.selectedStartingLives = statusObj.startingLives;
       }
+      if (statusObj.gameMode) {
+        this.selectedGameMode = statusObj.gameMode;
+      }
+      if (statusObj.bulletCount !== undefined) {
+        this.selectedBulletCount = statusObj.bulletCount;
+        this.updateBulletCountUI();
+      }
 
       this.initSeatCards();
       this.openStagingModal();
@@ -2075,6 +2483,15 @@ class AppController {
     } else if (statusObj.status === 'GAME_STARTED') {
       this.closeStagingModal();
       if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
+
+      if (statusObj.gameMode) {
+        this.selectedGameMode = statusObj.gameMode;
+      }
+      if (statusObj.bulletCount !== undefined) {
+        this.selectedBulletCount = statusObj.bulletCount;
+        this.engine.bulletCount = statusObj.bulletCount;
+        this.updateBulletCountUI();
+      }
 
       this.lastProcessedActionKey = null;
       this.scene.clearTableCards();

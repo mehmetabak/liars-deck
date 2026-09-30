@@ -159,8 +159,65 @@
             <span id="liar-icon-slot"></span> YALANCISIN!
           </button>
         </div>
+
+        <!-- Gambit Mode Action Bar (hidden in Classic mode) -->
+        <div id="gambit-action-bar" class="gambit-action-bar" style="display: none;">
+          <button id="btn-gambit-burn" class="gambit-action-btn gambit-burn" disabled title="Seçili kartı gizlice yok et (oyun başına 1)">
+            <span id="gambit-burn-icon"></span>
+            <span class="gambit-btn-label">YAK</span>
+            <span class="gambit-btn-badge" id="gambit-burn-badge">1</span>
+          </button>
+          <button id="btn-gambit-retract" class="gambit-action-btn gambit-retract" disabled title="Son attığın kartları geri çek (round başına 1)">
+            <span id="gambit-retract-icon"></span>
+            <span class="gambit-btn-label">GERİ</span>
+            <span class="gambit-btn-badge" id="gambit-retract-badge">1</span>
+          </button>
+          <button id="btn-gambit-koz-shield" class="gambit-action-btn gambit-shield" disabled title="Joker ile KALE: Rulet riskini yarıya düşür">
+            <span id="gambit-shield-icon"></span>
+            <span class="gambit-btn-label">KALE</span>
+          </button>
+          <button id="btn-gambit-koz-pressure" class="gambit-action-btn gambit-pressure" disabled title="Joker ile BASKILAMA: Rakibi 2 kart oynamaya zorla">
+            <span id="gambit-pressure-icon"></span>
+            <span class="gambit-btn-label">BASKI</span>
+          </button>
+          <div id="gambit-token-display" class="gambit-token-display" title="Safe Token: Ruletten kurtulunca kazanırsın">
+            <span id="gambit-token-icon"></span>
+            <span id="gambit-token-count" class="gambit-token-count">0</span>
+          </div>
+        </div>
       </div>
     </footer>
+
+    <!-- Gambit Bid Phase Overlay -->
+    <div id="bid-phase-overlay" class="bid-phase-overlay" style="display: none;">
+      <div class="bid-phase-card">
+        <div class="bid-phase-header">
+          <span id="bid-phase-icon"></span>
+          <span>İHALE: BU ELİN HEDEFİNİ SEÇ</span>
+        </div>
+        <div class="bid-phase-buttons">
+          <button id="btn-bid-ace" class="balatro-btn btn-gold bid-btn" data-rank="A">
+            <span class="bid-rank">A</span>
+            <span class="bid-label">ASLAR</span>
+          </button>
+          <button id="btn-bid-king" class="balatro-btn btn-gold bid-btn" data-rank="K">
+            <span class="bid-rank">K</span>
+            <span class="bid-label">PAPAZLAR</span>
+          </button>
+          <button id="btn-bid-queen" class="balatro-btn btn-gold bid-btn" data-rank="Q">
+            <span class="bid-rank">Q</span>
+            <span class="bid-label">KIZLAR</span>
+          </button>
+          <button id="btn-bid-pass" class="balatro-btn btn-secondary bid-btn" data-rank="">
+            <span style="display: flex; align-items: center; justify-content: center; gap: 6px;">
+              <span id="bid-pass-icon" style="display: inline-flex; align-items: center;"></span>
+              <span class="bid-label">PAS GEÇ</span>
+            </span>
+          </button>
+        </div>
+        <div id="bid-phase-status" class="bid-phase-status">Sıradaki oyuncu bekleniyor...</div>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL 1: VIP Bouncer Security Gate (Vercel Private Access) -->
@@ -283,6 +340,24 @@
             </button>
           </div>
         </div>
+
+        <!-- Lobby Bullet Count Selector (1-6) -->
+        <div
+          style="background: rgba(0, 0, 0, 0.45); border: 1.5px solid #2f3640; border-radius: 8px; padding: 10px 12px; text-align: left; margin-top: 8px;">
+          <div
+            style="font-family: var(--font-retro); font-size: 0.78rem; color: var(--border-gold); margin-bottom: 8px; letter-spacing: 1px; display: flex; align-items: center; justify-content: space-between;">
+            <span style="display: flex; align-items: center; gap: 6px;"><span id="lobby-bullet-icon"></span>SİLAH KURŞUN SAYISI:</span>
+            <span id="label-lobby-bullets" style="color: #ff6b81; font-weight: bold;">1 / 6 KURŞUN (%16.7)</span>
+          </div>
+          <div id="lobby-bullets-selector" class="staging-bullets-buttons" style="display: flex; gap: 6px;">
+            <button type="button" class="balatro-btn btn-bullet-count active-bullet-btn lobby-bullet-btn" data-count="1">1</button>
+            <button type="button" class="balatro-btn btn-bullet-count lobby-bullet-btn" data-count="2">2</button>
+            <button type="button" class="balatro-btn btn-bullet-count lobby-bullet-btn" data-count="3">3</button>
+            <button type="button" class="balatro-btn btn-bullet-count lobby-bullet-btn" data-count="4">4</button>
+            <button type="button" class="balatro-btn btn-bullet-count lobby-bullet-btn" data-count="5">5</button>
+            <button type="button" class="balatro-btn btn-bullet-count lobby-bullet-btn" data-count="6">6</button>
+          </div>
+        </div>
       </div>
 
       <div style="display: flex; flex-direction: column; gap: 10px;">
@@ -395,6 +470,33 @@
         </div>
       </div>
 
+      <!-- Staging Game Mode Selector (Classic vs Gambit) -->
+      <div id="staging-mode-selector" class="staging-rules-bar" style="margin-bottom: 8px;">
+        <div class="staging-rules-label">OYUN MODU:</div>
+        <div class="staging-lives-buttons">
+          <button id="btn-staging-mode-classic" type="button" class="balatro-btn btn-gold active-lives-btn">
+            <span id="staging-mode-classic-icon" style="display: inline-flex; align-items: center;"></span>
+            KLASİK
+          </button>
+          <button id="btn-staging-mode-gambit" type="button" class="balatro-btn btn-secondary">
+            <span id="staging-mode-gambit-icon" style="display: inline-flex; align-items: center;"></span>
+            GAMBİT
+          </button>
+        </div>
+      </div>
+
+      <!-- Gambit Mode Info Card (only visible when Gambit selected) -->
+      <div id="staging-gambit-info" class="staging-gambit-info" style="display: none;">
+        <div class="gambit-info-title">GAMBİT MODU — STRATEJİK KURALLAR</div>
+        <ul class="gambit-info-list">
+          <li><strong>İhale:</strong> Her tur başı hedef kartı oyuncular seçer</li>
+          <li><strong>Kart Yak:</strong> 1 kartı gizlice yok et (oyun başına 1 hak)</li>
+          <li><strong>Geri Çek:</strong> Son oynadığın kartları geri al (tur başına 1)</li>
+          <li><strong>Koz:</strong> Joker ile KALE (risk ↓) veya BASKILAMA (rakip 2 kart zorla)</li>
+          <li><strong>Token:</strong> Ruletten kurtulunca token kazan, sonraki rulette kullan</li>
+        </ul>
+      </div>
+
       <!-- Staging Starting Lives Rule Selector -->
       <div class="staging-rules-bar">
         <div class="staging-rules-label">BAŞLANGIÇ CANI:</div>
@@ -402,6 +504,22 @@
           <button id="btn-staging-lives-2" type="button" class="balatro-btn btn-gold active-lives-btn">●● 2 CAN
             (STANDART)</button>
           <button id="btn-staging-lives-1" type="button" class="balatro-btn btn-secondary">● 1 CAN (TEK KURŞUN)</button>
+        </div>
+      </div>
+
+      <!-- Staging Chamber Bullet Count Selector (1-6) -->
+      <div id="staging-bullets-bar" class="staging-rules-bar" style="margin-top: 8px;">
+        <div class="staging-rules-label" style="display: flex; align-items: center; justify-content: space-between;">
+          <span style="display: flex; align-items: center; gap: 6px;"><span id="staging-bullet-icon"></span>SİLAH KURŞUN SAYISI:</span>
+          <span id="staging-bullets-label" style="color: #ff6b81; font-weight: 900;">1 / 6 KURŞUN (%16.7)</span>
+        </div>
+        <div id="staging-bullets-selector" class="staging-bullets-buttons" style="display: flex; gap: 6px; width: 100%;">
+          <button type="button" class="balatro-btn btn-bullet-count active-bullet-btn staging-bullet-btn" data-count="1">1</button>
+          <button type="button" class="balatro-btn btn-bullet-count staging-bullet-btn" data-count="2">2</button>
+          <button type="button" class="balatro-btn btn-bullet-count staging-bullet-btn" data-count="3">3</button>
+          <button type="button" class="balatro-btn btn-bullet-count staging-bullet-btn" data-count="4">4</button>
+          <button type="button" class="balatro-btn btn-bullet-count staging-bullet-btn" data-count="5">5</button>
+          <button type="button" class="balatro-btn btn-bullet-count staging-bullet-btn" data-count="6">6</button>
         </div>
       </div>
 
@@ -487,6 +605,11 @@
         <span id="trigger-hammer-icon-slot" class="hud-svg-slot"></span>
         <span id="trigger-cock-label">HOROZ GERİDE // TETİK KURULU</span>
       </div>
+
+      <!-- Gambit Safe Token Pull Button -->
+      <button id="btn-roulette-token" class="balatro-btn btn-gold" type="button" style="display: none; margin-bottom: 8px; width: 100%; max-width: 340px; align-self: center; font-size: 0.8rem; padding: 10px;">
+        <span id="roulette-token-icon"></span> SAFE TOKEN KULLAN (HAZNEYİ KAYDIR)
+      </button>
 
       <!-- Pull Trigger Interactive Button -->
       <button id="btn-pull-trigger" class="tactile-trigger-btn" type="button">

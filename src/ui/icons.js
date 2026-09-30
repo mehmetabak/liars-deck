@@ -312,5 +312,80 @@ export const ICONS = {
       <circle cx="22" cy="4" r="1.5" fill="#fff" />
       <path d="M5 19h14" stroke-width="2" />
     </svg>
+  `,
+
+  // === GAMBIT MODE ICONS ===
+
+  // Fire / Burn Card
+  FIRE_BURN: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2c-2 4-4 6-4 10a6 6 0 0 0 12 0c0-4-2-6-4-10" />
+      <path d="M12 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2s2-.9 2-2a2 2 0 0 0-2-2z" fill="currentColor" />
+    </svg>
+  `,
+
+  // Undo / Retract
+  UNDO: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7v6h6" />
+      <path d="M3 13a9 9 0 1 0 3-7.7L3 7" />
+    </svg>
+  `,
+
+  // Shield / Kale Defense
+  SHIELD: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      <path d="M9 12l2 2 4-4" />
+    </svg>
+  `,
+
+  // Lightning Bolt / Pressure
+  BOLT: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="rgba(255,165,0,0.25)" />
+    </svg>
+  `,
+
+  // Safe Token / Coin
+  TOKEN: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" fill="rgba(46,213,115,0.3)" />
+      <path d="M12 8v8M8 12h8" stroke-width="1.5" />
+    </svg>
+  `,
+
+  // Gavel / Bid Auction
+  GAVEL: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14.5 3l-5 5L4 14.5 9.5 20 16 14.5l5-5L14.5 3z" />
+      <path d="M3 21l4-4" stroke-width="2.5" />
+      <circle cx="14.5" cy="9.5" r="1.5" fill="currentColor" />
+    </svg>
+  `,
+
+  // Gambit Mode Star
+  GAMBIT_STAR: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="rgba(255,211,42,0.3)" />
+    </svg>
+  `,
+
+  // Pass Turn Vector Icon (replaces emoji ⏭️)
+  PASS_TURN: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="4 4 14 12 4 20 4 4" fill="currentColor" fill-opacity="0.35" />
+      <line x1="18" y1="5" x2="18" y2="19" stroke-width="2.5" />
+    </svg>
+  `,
+
+  // Cartridge / Bullet Icon
+  BULLET: `
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M8 10V5a4 4 0 0 1 8 0v5" />
+      <path d="M7 10h10v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9z" fill="currentColor" fill-opacity="0.25" />
+      <line x1="7" y1="15" x2="17" y2="15" />
+    </svg>
   `
 };

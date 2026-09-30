@@ -17,6 +17,8 @@ export class P2PNetwork {
     this.localPlayerName = 'Oyuncu';
     this.mySeatIndex = 0;
     this.startingLives = 2;
+    this.selectedGameMode = 'CLASSIC';
+    this.selectedBulletCount = 1;
     this.isGameRunning = false;
     this._manualLeave = false;
     this._isReconnecting = false;
@@ -489,6 +491,8 @@ export class P2PNetwork {
             roomCode: this.displayRoomCode,
             roomSlots: this.roomSlots,
             startingLives: this.startingLives,
+            gameMode: this.selectedGameMode,
+            bulletCount: this.selectedBulletCount,
             isReconnection: true,
             isGameRunning: this.isGameRunning,
           });
@@ -552,6 +556,8 @@ export class P2PNetwork {
           roomCode: this.displayRoomCode,
           roomSlots: this.roomSlots,
           startingLives: this.startingLives,
+          gameMode: this.selectedGameMode,
+          bulletCount: this.selectedBulletCount,
           isReconnection: false,
           isGameRunning: this.isGameRunning,
         });
@@ -600,6 +606,16 @@ export class P2PNetwork {
         this.engine.pullRouletteTrigger();
       } else if (actionType === 'PASS') {
         this.engine.passTurn(payload.seatIndex);
+      } else if (actionType === 'BID') {
+        this.engine.submitBid(payload.seatIndex, payload.rank);
+      } else if (actionType === 'BURN_CARD') {
+        this.engine.burnCard(payload.seatIndex, payload.cardId);
+      } else if (actionType === 'RETRACT') {
+        this.engine.retractLastPlay(payload.seatIndex);
+      } else if (actionType === 'USE_KOZ') {
+        this.engine.useKoz(payload.seatIndex, payload.kozType);
+      } else if (actionType === 'USE_TOKEN') {
+        this.engine.useSafeToken(payload.seatIndex);
       }
       this.broadcastState();
     }
@@ -629,6 +645,8 @@ export class P2PNetwork {
       this.displayRoomCode = msg.roomCode;
       this.roomSlots = msg.roomSlots || [];
       this.startingLives = msg.startingLives || 2;
+      if (msg.gameMode) this.selectedGameMode = msg.gameMode;
+      if (msg.bulletCount !== undefined) this.selectedBulletCount = msg.bulletCount;
       this.startClientHeartbeat();
 
       if (this._joinResolve) {
@@ -644,6 +662,8 @@ export class P2PNetwork {
           roomCode: this.displayRoomCode,
           roomSlots: this.roomSlots,
           startingLives: this.startingLives,
+          gameMode: this.selectedGameMode,
+          bulletCount: this.selectedBulletCount,
         });
       }
     } else if (msg.type === 'JOIN_REJECTED') {
@@ -659,11 +679,15 @@ export class P2PNetwork {
     } else if (msg.type === 'LOBBY_UPDATE') {
       this.roomSlots = msg.roomSlots || this.roomSlots;
       this.startingLives = msg.startingLives || this.startingLives;
+      if (msg.gameMode) this.selectedGameMode = msg.gameMode;
+      if (msg.bulletCount !== undefined) this.selectedBulletCount = msg.bulletCount;
       if (this.onStatus) {
         this.onStatus({
           status: 'LOBBY_UPDATE',
           roomSlots: this.roomSlots,
           startingLives: this.startingLives,
+          gameMode: this.selectedGameMode,
+          bulletCount: this.selectedBulletCount,
         });
       }
     } else if (msg.type === 'GAME_STARTED') {
@@ -672,6 +696,8 @@ export class P2PNetwork {
         this.mySeatIndex = msg.seatIndex;
       }
       this.startingLives = msg.startingLives || 2;
+      if (msg.gameMode) this.selectedGameMode = msg.gameMode;
+      if (msg.bulletCount !== undefined) this.selectedBulletCount = msg.bulletCount;
 
       if (this._joinResolve) {
         this._joinResolve(this.displayRoomCode);
@@ -684,6 +710,8 @@ export class P2PNetwork {
           status: 'GAME_STARTED',
           playerList: msg.playerList,
           startingLives: this.startingLives,
+          gameMode: this.selectedGameMode,
+          bulletCount: this.selectedBulletCount,
           seatIndex: this.mySeatIndex,
           state: msg.state,
         });
@@ -824,6 +852,37 @@ export class P2PNetwork {
         status: 'LOBBY_UPDATE',
         roomSlots: this.roomSlots,
         startingLives: this.startingLives,
+        gameMode: this.selectedGameMode,
+      });
+    }
+  }
+
+  setGameMode(mode) {
+    if (!this.isHost) return;
+    this.selectedGameMode = (mode === 'GAMBIT') ? 'GAMBIT' : 'CLASSIC';
+    this.broadcastLobbyUpdate();
+    if (this.onStatus) {
+      this.onStatus({
+        status: 'LOBBY_UPDATE',
+        roomSlots: this.roomSlots,
+        startingLives: this.startingLives,
+        gameMode: this.selectedGameMode,
+        bulletCount: this.selectedBulletCount,
+      });
+    }
+  }
+
+  setBulletCount(count) {
+    if (!this.isHost) return;
+    this.selectedBulletCount = Math.max(1, Math.min(6, Number(count) || 1));
+    this.broadcastLobbyUpdate();
+    if (this.onStatus) {
+      this.onStatus({
+        status: 'LOBBY_UPDATE',
+        roomSlots: this.roomSlots,
+        startingLives: this.startingLives,
+        gameMode: this.selectedGameMode,
+        bulletCount: this.selectedBulletCount,
       });
     }
   }
@@ -836,6 +895,8 @@ export class P2PNetwork {
           type: 'LOBBY_UPDATE',
           roomSlots: this.roomSlots,
           startingLives: this.startingLives,
+          gameMode: this.selectedGameMode,
+          bulletCount: this.selectedBulletCount,
         });
       }
     });
@@ -874,7 +935,7 @@ export class P2PNetwork {
 
     this.isGameRunning = true;
     this._suppressBroadcast = true;
-    this.engine.startNewGame(playerList, this.startingLives);
+    this.engine.startNewGame(playerList, this.startingLives, this.selectedGameMode, this.selectedBulletCount);
     this._suppressBroadcast = false;
 
     this.connections.forEach((conn) => {
@@ -888,6 +949,8 @@ export class P2PNetwork {
           type: 'GAME_STARTED',
           playerList: playerList,
           startingLives: this.startingLives,
+          gameMode: this.selectedGameMode,
+          bulletCount: this.selectedBulletCount,
           seatIndex: seat,
           state: this.serializeState(seat, { isNewRound: true }),
         });
@@ -899,6 +962,8 @@ export class P2PNetwork {
         status: 'GAME_STARTED',
         playerList: playerList,
         startingLives: this.startingLives,
+        gameMode: this.selectedGameMode,
+        bulletCount: this.selectedBulletCount,
         state: this.serializeState(this.mySeatIndex, { isNewRound: true }),
       });
     }
@@ -1001,6 +1066,16 @@ export class P2PNetwork {
         this.engine.pullRouletteTrigger();
       } else if (actionType === 'PASS') {
         this.engine.passTurn(payload.seatIndex);
+      } else if (actionType === 'BID') {
+        this.engine.submitBid(payload.seatIndex, payload.rank);
+      } else if (actionType === 'BURN_CARD') {
+        this.engine.burnCard(payload.seatIndex, payload.cardId);
+      } else if (actionType === 'RETRACT') {
+        this.engine.retractLastPlay(payload.seatIndex);
+      } else if (actionType === 'USE_KOZ') {
+        this.engine.useKoz(payload.seatIndex, payload.kozType);
+      } else if (actionType === 'USE_TOKEN') {
+        this.engine.useSafeToken(payload.seatIndex);
       }
       this.broadcastState();
     } else if (this.hostConnection && this.hostConnection.open) {
@@ -1073,6 +1148,9 @@ export class P2PNetwork {
       phase: this.engine.phase,
       pendingShooterIndex: this.engine.pendingShooterIndex,
       startingLives: this.engine.startingLives || this.startingLives || 2,
+      gameMode: this.engine.gameMode || this.selectedGameMode || 'CLASSIC',
+      bulletCount: this.engine.bulletCount || this.selectedBulletCount || 1,
+      gambit: typeof this.engine.getGambitState === 'function' ? this.engine.getGambitState() : null,
       ...extraData,
     };
   }
