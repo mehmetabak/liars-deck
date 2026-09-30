@@ -197,17 +197,18 @@
         style="display: none; background: rgba(255, 211, 42, 0.12); border: 1.5px dashed var(--border-gold); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; text-align: left;">
         <div
           style="font-family: var(--font-retro); font-size: 0.8rem; color: var(--border-gold); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
-          <span>⏳ ÖNCEKİ ODA BULUNDU:</span>
+          <span>ÖNCEKİ ODA BULUNDU:</span>
           <strong id="saved-room-code-label" style="color: #fff; font-size: 0.92rem;">#----</strong>
         </div>
         <div style="display: flex; gap: 8px;">
           <button id="btn-resume-saved-room" type="button" class="balatro-btn btn-play"
-            style="flex: 1; padding: 8px; font-size: 0.75rem;">
-            🔄 TEKRAR BAĞLAN
+            style="flex: 1; padding: 8px; font-size: 0.75rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+            <span id="resume-saved-icon" style="display: inline-flex; align-items: center;"></span>
+            <span>TEKRAR BAĞLAN</span>
           </button>
           <button id="btn-forget-saved-room" type="button" class="balatro-btn btn-secondary"
-            style="flex: 1; padding: 8px; font-size: 0.75rem; color: #ff6b81; border-color: rgba(255, 107, 129, 0.45);">
-            ❌ BU ODAYI UNUT / SIFIRLA
+            style="flex: 1; padding: 8px; font-size: 0.75rem; color: #ff6b81; border-color: rgba(255, 107, 129, 0.45); display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+            <span>BU ODAYI UNUT</span>
           </button>
         </div>
       </div>
@@ -228,7 +229,8 @@
         style="display: none; background: rgba(235, 47, 6, 0.16); border: 2px solid #ff4757; border-radius: 10px; padding: 12px; margin-bottom: 14px; text-align: left; box-shadow: 0 4px 18px rgba(235, 47, 6, 0.35);">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
           <span style="font-family: var(--font-retro); font-size: 0.85rem; color: #ff6b81; font-weight: bold; display: flex; align-items: center; gap: 6px;">
-            ⚠️ BAĞLANTI HATASI RAPORU
+            <span id="lobby-error-hazard-icon" style="display: inline-flex; align-items: center;"></span>
+            <span>BAĞLANTI HATASI RAPORU</span>
           </span>
           <button id="btn-dismiss-lobby-error" type="button" class="balatro-btn btn-secondary"
             style="padding: 2px 8px; font-size: 0.7rem; border-color: rgba(255, 107, 129, 0.5); color: #ff8e8e;">
@@ -240,8 +242,9 @@
         </div>
         <div style="margin-top: 8px; display: flex; gap: 8px;">
           <button id="btn-copy-lobby-error" type="button" class="balatro-btn btn-gold"
-            style="flex: 1; padding: 6px; font-size: 0.75rem;">
-            📋 HATAYI KOPYALA
+            style="flex: 1; padding: 8px; font-size: 0.75rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+            <span id="copy-lobby-error-icon" style="display: inline-flex; align-items: center;"></span>
+            <span>HATAYI KOPYALA</span>
           </button>
         </div>
       </div>
@@ -332,7 +335,7 @@
         <div id="staging-slot-0" class="staging-seat-card host-seat">
           <div class="staging-seat-header">
             <span class="seat-badge-pill pill-gold">KOLTUK 1 (GÜNEY)</span>
-            <span class="seat-role-pill">HOST 👑</span>
+            <span class="seat-role-pill">HOST</span>
           </div>
           <div class="staging-seat-body">
             <div id="staging-slot-avatar-0" class="slot-avatar"></div>
@@ -561,7 +564,9 @@
   <!-- MODAL 5: Victory & Game Over Showcase Screen -->
   <div id="modal-victory" class="modal-overlay" style="display: none;">
     <div class="modal-box victory-modal-box">
-      <div class="victory-crown-badge">👑</div>
+      <div id="victory-crown-badge" class="victory-crown-badge">
+        <span id="victory-crown-icon-slot"></span>
+      </div>
       <div class="victory-title">ŞAMPİYON!</div>
       <div class="victory-subtitle">RUS RULETİNDEN SAĞ ÇIKAN TEK OYUNCU</div>
 
@@ -593,19 +598,27 @@
       <!-- Action Buttons -->
       <div class="victory-actions">
         <div id="victory-host-controls" style="display: flex; gap: 10px; width: 100%;">
-          <button id="btn-victory-rematch" class="balatro-btn btn-play btn-glow-gold" style="flex: 2; padding: 14px; font-size: 1.05rem;">
-            🔄 TEKRAR OYNA (LOBİYE DÖN)
+          <button id="btn-victory-rematch" class="balatro-btn btn-play btn-glow-gold"
+            style="flex: 2; padding: 14px; font-size: 1.05rem; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+            <span id="victory-rematch-icon-slot" style="display: inline-flex; align-items: center;"></span>
+            <span>TEKRAR OYNA (LOBİYE DÖN)</span>
           </button>
-          <button id="btn-victory-lobby" class="balatro-btn btn-secondary" style="flex: 1; padding: 14px;" title="Masayı kapatıp ana menüye dön">
-            🚪 ODADAN AYRIL
+          <button id="btn-victory-lobby" class="balatro-btn btn-secondary"
+            style="flex: 1; padding: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;"
+            title="Masayı kapatıp ana menüye dön">
+            <span id="victory-exit-icon-slot" style="display: inline-flex; align-items: center;"></span>
+            <span>ODADAN AYRIL</span>
           </button>
         </div>
         <div id="victory-guest-controls" style="display: none; width: 100%; flex-direction: column; gap: 10px;">
           <div class="guest-waiting-box" style="padding: 12px; font-size: 0.85rem;">
             <span class="pulsing-dot">●</span> Masa sahibinin lobiye dönmesi veya oyunu başlatması bekleniyor...
           </div>
-          <button id="btn-victory-guest-lobby" class="balatro-btn btn-secondary" style="width: 100%; padding: 14px;" title="Odadan ayrılıp ana menüye dön">
-            🚪 ODADAN AYRIL
+          <button id="btn-victory-guest-lobby" class="balatro-btn btn-secondary"
+            style="width: 100%; padding: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;"
+            title="Odadan ayrılıp ana menüye dön">
+            <span id="victory-guest-exit-icon-slot" style="display: inline-flex; align-items: center;"></span>
+            <span>ODADAN AYRIL</span>
           </button>
         </div>
       </div>
@@ -613,7 +626,7 @@
   <!-- TOP-LEVEL MODAL: Detailed Error Dialog (Full Diagnostics on Screen) -->
   <div id="modal-error-dialog" class="modal-overlay" style="display: none; z-index: 10000;">
     <div class="modal-box" style="border-color: #ff4757; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.95), 0 0 25px rgba(255, 71, 87, 0.45); max-width: 520px; width: 92%;">
-      <div style="font-size: 2.2rem; margin-bottom: 6px;">⚠️</div>
+      <div id="modal-error-hazard-icon" style="margin-bottom: 8px; color: #ff4757; display: flex; justify-content: center;"></div>
       <div class="modal-title" style="color: #ff4757; text-shadow: 0 0 10px rgba(255, 71, 87, 0.6); font-size: 1.4rem;">
         BAĞLANTI HATASI RAPORU
       </div>
@@ -624,8 +637,10 @@
         style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.82rem; color: #fff; background: #0c0204; border: 1.5px solid #ff4757; border-radius: 8px; padding: 12px; max-height: 240px; overflow-y: auto; text-align: left; white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text; margin-bottom: 16px; line-height: 1.45;">
       </div>
       <div style="display: flex; gap: 10px;">
-        <button id="btn-modal-copy-error" type="button" class="balatro-btn btn-gold" style="flex: 1; padding: 10px; font-size: 0.85rem;">
-          📋 HATAYI KOPYALA
+        <button id="btn-modal-copy-error" type="button" class="balatro-btn btn-gold"
+          style="flex: 1; padding: 10px; font-size: 0.85rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+          <span id="copy-modal-error-icon" style="display: inline-flex; align-items: center;"></span>
+          <span>HATAYI KOPYALA</span>
         </button>
         <button id="btn-modal-close-error" type="button" class="balatro-btn btn-secondary" style="flex: 1; padding: 10px; font-size: 0.85rem;">
           ✕ TAMAM / TEKRAR DENE

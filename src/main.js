@@ -235,6 +235,28 @@ class AppController {
     if (settingsCrt) settingsCrt.innerHTML = ICONS.CRT;
     const settingsLock = document.getElementById('settings-lock-icon');
     if (settingsLock) settingsLock.innerHTML = ICONS.LOCK;
+
+    // Victory modal vector icons
+    const victoryCrownSlot = document.getElementById('victory-crown-icon-slot');
+    if (victoryCrownSlot) victoryCrownSlot.innerHTML = ICONS.CROWN_LARGE;
+    const victoryRematchSlot = document.getElementById('victory-rematch-icon-slot');
+    if (victoryRematchSlot) victoryRematchSlot.innerHTML = ICONS.REFRESH;
+    const victoryExitSlot = document.getElementById('victory-exit-icon-slot');
+    if (victoryExitSlot) victoryExitSlot.innerHTML = ICONS.LOGOUT;
+    const victoryGuestExitSlot = document.getElementById('victory-guest-exit-icon-slot');
+    if (victoryGuestExitSlot) victoryGuestExitSlot.innerHTML = ICONS.LOGOUT;
+
+    // Lobby saved session & error modal icons
+    const resumeSavedIcon = document.getElementById('resume-saved-icon');
+    if (resumeSavedIcon) resumeSavedIcon.innerHTML = ICONS.REFRESH;
+    const lobbyErrorHazard = document.getElementById('lobby-error-hazard-icon');
+    if (lobbyErrorHazard) lobbyErrorHazard.innerHTML = ICONS.WARNING_TRIANGLE;
+    const copyLobbyErrorIcon = document.getElementById('copy-lobby-error-icon');
+    if (copyLobbyErrorIcon) copyLobbyErrorIcon.innerHTML = ICONS.COPY;
+    const modalErrorHazard = document.getElementById('modal-error-hazard-icon');
+    if (modalErrorHazard) modalErrorHazard.innerHTML = ICONS.WARNING_TRIANGLE;
+    const copyModalErrorIcon = document.getElementById('copy-modal-error-icon');
+    if (copyModalErrorIcon) copyModalErrorIcon.innerHTML = ICONS.COPY;
   }
 
   initCrtState() {

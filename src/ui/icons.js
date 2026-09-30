@@ -283,5 +283,34 @@ export const ICONS = {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 14h6m0 0v6m0-6-7 7m17-11h-6m0 0V4m0 6 7-7m-7 17v-6m0 0h6m-6 0 7 7M10 4v6m0 0H4m6 0L3 3" />
     </svg>
+  `,
+
+  // Circular Refresh / Rematch / Play Again
+  REFRESH: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 2v6h-6M3 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+    </svg>
+  `,
+
+  // Exit Door / Leave Room
+  LOGOUT: `
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </svg>
+  `,
+
+  // Large Grand Crown for Victory Screen
+  CROWN_LARGE: `
+    <svg width="50" height="50" viewBox="0 0 24 24" fill="#ffd32a" stroke="#ffd32a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z" fill="#ffd32a" fill-opacity="0.35" />
+      <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z" />
+      <circle cx="2" cy="4" r="1.5" fill="#fff" />
+      <circle cx="8" cy="4" r="1.5" fill="#fff" />
+      <circle cx="16" cy="4" r="1.5" fill="#fff" />
+      <circle cx="22" cy="4" r="1.5" fill="#fff" />
+      <path d="M5 19h14" stroke-width="2" />
+    </svg>
   `
 };
