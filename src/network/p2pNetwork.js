@@ -695,6 +695,21 @@ export class P2PNetwork {
           state: msg.state,
         });
       }
+    } else if (msg.type === 'RETURN_TO_STAGING') {
+      this.isGameRunning = false;
+      if (this.engine) {
+        this.engine.phase = 'LOBBY';
+      }
+      this.roomSlots = msg.roomSlots || this.roomSlots;
+      this.startingLives = msg.startingLives || this.startingLives;
+      if (this.onStatus) {
+        this.onStatus({
+          status: 'RETURN_TO_STAGING',
+          roomCode: this.displayRoomCode,
+          roomSlots: this.roomSlots,
+          startingLives: this.startingLives,
+        });
+      }
     }
   }
 
@@ -889,6 +904,43 @@ export class P2PNetwork {
     }
 
     return playerList;
+  }
+
+  // Return all connected peers and host back to the staging room lobby
+  returnToStaging() {
+    if (!this.isHost) return;
+    this.isGameRunning = false;
+
+    if (this.engine) {
+      this.engine.phase = 'LOBBY';
+      this.engine.centerPot = [];
+      this.engine.lastPlayedAction = null;
+      this.engine.pendingShooterIndex = null;
+    }
+
+    this.connections.forEach((conn) => {
+      if (conn.open) {
+        try {
+          conn.send({
+            type: 'RETURN_TO_STAGING',
+            roomCode: this.displayRoomCode,
+            roomSlots: this.roomSlots,
+            startingLives: this.startingLives,
+          });
+        } catch (e) {
+          console.warn('[P2P] Error sending RETURN_TO_STAGING:', e);
+        }
+      }
+    });
+
+    if (this.onStatus) {
+      this.onStatus({
+        status: 'RETURN_TO_STAGING',
+        roomCode: this.displayRoomCode,
+        roomSlots: this.roomSlots,
+        startingLives: this.startingLives,
+      });
+    }
   }
 
   // Host broadcasts current authoritative state to all peers

@@ -654,22 +654,20 @@ class AppController {
       });
     });
 
-    // Victory Screen Actions
+    // Victory Screen Actions: "TEKRAR OYNA / LOBİYE DÖN"
     if (this.dom.btnVictoryRematch) {
       this.dom.btnVictoryRematch.addEventListener('click', () => {
         soundEngine.playClick();
+        if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
+        if (this.dom.modalRoulette) this.dom.modalRoulette.style.display = 'none';
+
         if (this.network.isHost) {
-          if (this.network.displayRoomCode) {
-            const playerList = this.network.startGame();
-            if (playerList) {
-              if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
-              this.showBanner('YENİ OYUN BAŞLADI!', 'Kozlar yeniden dağıtıldı.', 'turn');
-              soundEngine.playVictory();
-              this.updateHandUI(true);
-            }
+          if (this.network.displayRoomCode && this.network.displayRoomCode !== 'SOLO') {
+            // Çok oyunculu online odada: direkt başlatma! Aynı kişilerle staging lobisini aç
+            this.network.returnToStaging();
           } else {
-            if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
-            this.startSoloGame();
+            // Solo modda da direkt başlatmak yerine staging lobisini aç
+            this.openSoloStaging();
           }
         }
       });
@@ -956,6 +954,7 @@ class AppController {
     this.clearSession();
     this.clearRoomUrl();
     this.network.isHost = true;
+    this.network.displayRoomCode = 'SOLO';
     this.dom.modalLobby.style.display = 'none';
 
     const playerList = [
@@ -969,6 +968,38 @@ class AppController {
     this.showBanner('OYUN BAŞLADI!', 'Masa hedefine göre kartlarınızı sürün veya blöf yapın.', 'turn');
     soundEngine.playVictory();
     this.updateHandUI(true);
+  }
+
+  // Open staging room lobby for solo play with bots
+  openSoloStaging() {
+    this.network.isHost = true;
+    this.network.displayRoomCode = 'SOLO';
+    const myName = (this.dom.inputPlayerName && this.dom.inputPlayerName.value)
+      ? this.dom.inputPlayerName.value.trim()
+      : (this.network.localPlayerName || 'Sen');
+    this.network.localPlayerName = myName;
+
+    this.network.roomSlots = [
+      { seat: 0, type: 'HOST', id: 'player_me', name: myName, isReady: true, isOnline: true },
+      { seat: 1, type: 'BOT', id: 'bot_1', name: 'Bot Ali (Kumarbaz)', botType: 'GAMBLER' },
+      { seat: 2, type: 'BOT', id: 'bot_2', name: 'Bot Zeynep (Analist)', botType: 'ANALYST' },
+      { seat: 3, type: 'BOT', id: 'bot_3', name: 'Bot Mert (Dengesiz)', botType: 'WILDCARD' },
+    ];
+
+    this.localSeatIndex = 0;
+    this.scene.setLocalSeat(0);
+    this.scene.clearTableCards();
+    this.scene.resetRouletteAnimation();
+    if (this.dom.handRack) this.dom.handRack.innerHTML = '';
+    this.selectedCardIds.clear();
+
+    if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
+    if (this.dom.modalRoulette) this.dom.modalRoulette.style.display = 'none';
+
+    this.initSeatCards();
+    this.openStagingModal();
+    this.renderStagingRoom();
+    this.showBanner('MASA HAZIRLIĞI', 'Botlarla oynanacak. Hazır olduğunuzda oyunu başlatın.', 'turn');
   }
 
   initSeatCards() {
@@ -999,10 +1030,28 @@ class AppController {
       if (seatStatus) {
         if (playerDef.isDead) {
           seatStatus.textContent = 'ELENDİ 💀';
-        } else if (playerDef.hand) {
+        } else if (playerDef.hand && playerDef.hand.length > 0) {
           seatStatus.textContent = `${playerDef.hand.length} Kart`;
         } else {
-          seatStatus.textContent = '5 Kart';
+          seatStatus.textContent = 'Hazır';
+        }
+      }
+      const seatCard = document.getElementById(`seat-card-${i}`);
+      const life1 = document.getElementById(`seat-${i}-life-1`);
+      const life2 = document.getElementById(`seat-${i}-life-2`);
+      if (seatCard) {
+        seatCard.classList.remove('dead', 'active-turn');
+      }
+      if (life1) {
+        life1.classList.remove('lost');
+        life1.style.display = 'block';
+      }
+      if (life2) {
+        if (this.selectedStartingLives === 1) {
+          life2.style.display = 'none';
+        } else {
+          life2.style.display = 'block';
+          life2.classList.remove('lost');
         }
       }
     }
@@ -1674,12 +1723,25 @@ class AppController {
 
   renderStagingRoom() {
     const isHost = this.network.isHost;
-    const roomCode = this.network.displayRoomCode || '----';
+    const isSolo = (this.network.displayRoomCode === 'SOLO');
+    const roomCode = isSolo ? 'SOLO (BOTLAR)' : (this.network.displayRoomCode || '----');
     const slots = this.network.roomSlots || [];
     const lives = this.selectedStartingLives || 2;
 
     if (this.dom.stagingCodeDisplay) {
       this.dom.stagingCodeDisplay.textContent = roomCode;
+    }
+
+    if (this.dom.btnStagingCopyCode) {
+      this.dom.btnStagingCopyCode.style.display = isSolo ? 'none' : 'inline-flex';
+    }
+    if (this.dom.btnStagingCopyLink) {
+      this.dom.btnStagingCopyLink.style.display = isSolo ? 'none' : 'inline-flex';
+    }
+    if (this.dom.stagingLogMsg) {
+      this.dom.stagingLogMsg.textContent = isSolo
+        ? 'Botlarla oyuna hazırsınız. Başlangıç canını seçip oyunu başlatabilirsiniz.'
+        : 'Oda hazır! Arkadaşlarınızla kodu paylaşın veya oyunu başlatın.';
     }
 
     if (this.dom.stagingHostControls) {
@@ -1969,6 +2031,25 @@ class AppController {
       });
       this.renderStagingRoom();
       this.showStagingToast(`ODAYA KATILDINIZ! (Koltuk #${this.localSeatIndex + 1})`);
+    } else if (statusObj.status === 'RETURN_TO_STAGING') {
+      if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
+      if (this.dom.modalRoulette) this.dom.modalRoulette.style.display = 'none';
+
+      this.lastProcessedActionKey = null;
+      this.scene.clearTableCards();
+      this.scene.resetRouletteAnimation();
+      if (this.dom.handRack) this.dom.handRack.innerHTML = '';
+      this.selectedCardIds.clear();
+
+      if (statusObj.startingLives !== undefined) {
+        this.selectedStartingLives = statusObj.startingLives;
+      }
+
+      this.initSeatCards();
+      this.openStagingModal();
+      this.renderStagingRoom();
+      this.showBanner('MASA HAZIRLIĞI', 'Masa sahibi yeni oyunu başlatmaya hazır.', 'turn');
+      soundEngine.playClick();
     } else if (statusObj.status === 'GAME_STARTED') {
       this.closeStagingModal();
       if (this.dom.modalVictory) this.dom.modalVictory.style.display = 'none';
