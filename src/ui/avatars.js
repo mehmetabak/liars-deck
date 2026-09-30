@@ -332,17 +332,18 @@ export const SEAT_COLORS = [
  * Deterministically select an avatar for any player based on seat and ID/name
  */
 export function getAvatarForPlayer(player = {}, seatIndex = 0) {
-  const actualSeat = Number(player.seat !== undefined ? player.seat : seatIndex) || 0;
+  const p = player || {};
+  const actualSeat = Number(p.seat !== undefined ? p.seat : seatIndex) || 0;
 
   // If specific bot personality
-  if (player.isBot) {
-    if (player.botType === 'GAMBLER') return AVATAR_ROSTER[0]; // Cowboy
-    if (player.botType === 'ANALYST') return AVATAR_ROSTER[5]; // Cyber Dealer
-    if (player.botType === 'WILDCARD') return AVATAR_ROSTER[1]; // Skull Outlaw
+  if (p.isBot) {
+    if (p.botType === 'GAMBLER') return AVATAR_ROSTER[0]; // Cowboy
+    if (p.botType === 'ANALYST') return AVATAR_ROSTER[5]; // Cyber Dealer
+    if (p.botType === 'WILDCARD') return AVATAR_ROSTER[1]; // Skull Outlaw
   }
 
   // Stable hash based on player id / name
-  const seedString = String(player.id || player.name || `seat_${actualSeat}`);
+  const seedString = String(p.id || p.name || `seat_${actualSeat}`);
   let hash = 0;
   for (let i = 0; i < seedString.length; i++) {
     hash = (hash << 5) - hash + seedString.charCodeAt(i);

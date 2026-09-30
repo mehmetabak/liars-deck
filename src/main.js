@@ -1170,6 +1170,10 @@ class AppController {
     ];
 
     this.engine.startNewGame(playerList, this.selectedStartingLives, this.selectedGameMode, this.selectedBulletCount);
+    if (this.scene?.resetMirrors) this.scene.resetMirrors();
+    if (this.scene?.updatePlayerMirrors && this.engine.players) {
+      this.scene.updatePlayerMirrors(this.engine.players, this.localSeatIndex);
+    }
     this.showBanner('OYUN BAŞLADI!', 'Masa hedefine göre kartlarınızı sürün veya blöf yapın.', 'turn');
     soundEngine.playVictory();
     this.updateHandUI(true);
@@ -1195,6 +1199,7 @@ class AppController {
     this.scene.setLocalSeat(0);
     this.scene.clearTableCards();
     this.scene.resetRouletteAnimation();
+    if (this.scene?.resetMirrors) this.scene.resetMirrors();
     if (this.dom.handRack) this.dom.handRack.innerHTML = '';
     this.selectedCardIds.clear();
 
@@ -1260,6 +1265,9 @@ class AppController {
         }
       }
     }
+    if (this.scene?.updatePlayerMirrors && this.engine.players) {
+      this.scene.updatePlayerMirrors(this.engine.players, this.localSeatIndex);
+    }
   }
 
   onGameStateUpdate(data = {}) {
@@ -1312,6 +1320,10 @@ class AppController {
         }
       }
     });
+
+    if (this.scene?.updatePlayerMirrors && this.engine.players) {
+      this.scene.updatePlayerMirrors(this.engine.players, this.localSeatIndex);
+    }
 
     // 4. Update Hand UI
     const isNewDeal = !!data.isNewRound;
@@ -1700,6 +1712,9 @@ class AppController {
     if (result.isBang) {
       soundEngine.playGunshotBang();
       this.scene.releaseHammerAnimation(true, shooterIndex);
+      if (this.scene?.shatterMirror) {
+        this.scene.shatterMirror(shooterIndex, result.isDead);
+      }
       this.triggerScreenFlashRed();
       this.triggerScreenShake('heavy');
 
@@ -2461,6 +2476,7 @@ class AppController {
       this.lastProcessedActionKey = null;
       this.scene.clearTableCards();
       this.scene.resetRouletteAnimation();
+      if (this.scene?.resetMirrors) this.scene.resetMirrors();
       if (this.dom.handRack) this.dom.handRack.innerHTML = '';
       this.selectedCardIds.clear();
 
@@ -2495,6 +2511,7 @@ class AppController {
 
       this.lastProcessedActionKey = null;
       this.scene.clearTableCards();
+      if (this.scene?.resetMirrors) this.scene.resetMirrors();
 
       if (!this.network.isHost) {
         // Sadece misafir/client, host'tan gelen (gizlenmiş) state'e göre senkron olur.

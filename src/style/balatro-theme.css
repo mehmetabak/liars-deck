@@ -484,7 +484,7 @@ html, body {
 /* Balatro Authentic Center Banner Notification */
 .table-center-banner {
   position: absolute;
-  top: 145px;
+  top: 130px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 300;

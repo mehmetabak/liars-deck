@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { getAvatarForPlayer, SEAT_COLORS, AVATAR_ROSTER } from '../ui/avatars.js';
+import { soundEngine } from '../audio/soundEngine.js';
 
 export class GameScene {
   constructor(containerElement) {
@@ -7,6 +9,8 @@ export class GameScene {
     this.camera = null;
     this.renderer = null;
     this.revolvers = []; // 4 personal revolvers, 1 for each seat
+    this.playerMirrors = []; // 4 hanging profile mirrors, 1 for each seat
+    this.glassShards = []; // Active 3D exploding glass shard physics meshes
     this.activeShooterSeat = 0;
     this.tableCards = []; // Cards placed in center
     this.smokeParticles = [];
@@ -25,6 +29,10 @@ export class GameScene {
 
     this.seatAngles = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
     this.localSeatIndex = 0;
+    this.avatarImageCache = new Map();
+    this.sharedMirrorMats = null;
+    this.sharedMirrorGeos = null;
+    this.lastFrameTime = performance.now();
 
     this.init();
   }
@@ -32,6 +40,9 @@ export class GameScene {
   setLocalSeat(seatIndex) {
     this.localSeatIndex = Number(seatIndex) || 0;
     this.updateFeltRotation();
+    if (this.lastCachedPlayers && this.updatePlayerMirrors) {
+      this.updatePlayerMirrors(this.lastCachedPlayers, this.localSeatIndex);
+    }
   }
 
   updateFeltRotation() {
@@ -95,10 +106,14 @@ export class GameScene {
     // 6. 4 3D Personal Revolvers on Players' Desks
     this.createAllRevolvers();
 
-    // 7. Event Listeners
-    window.addEventListener('resize', this.onWindowResize.bind(this));
+    // 7. 4 Hanging Profile Mirrors with Glass Shatter Physics
+    this.createAllMirrors();
 
-    // 8. Start Render Loop — store bound ref once to avoid new fn on every frame
+    // 8. Event Listeners
+    window.addEventListener('resize', this.onWindowResize.bind(this));
+    this.onWindowResize(); // Apply responsive FOV & mirror placement immediately
+
+    // 9. Start Render Loop — store bound ref once to avoid new fn on every frame
     this._animateBound = this.animate.bind(this);
     this.animate();
   }
@@ -923,46 +938,91 @@ export class GameScene {
     trigger.position.set(0, -0.040, -0.014);
     revGroup.add(trigger);
 
-    // 7. Ergonomic Seamless Walnut Grip
-    const gripGroup = new THREE.Group();
-    
-    // Smooth walnut grip body
-    const gripGeo = new THREE.BoxGeometry(0.044, 0.17, 0.068);
-    const grip = new THREE.Mesh(gripGeo, walnutWoodMat);
-    grip.position.set(0, -0.08, -0.02);
-    grip.castShadow = true;
-    gripGroup.add(grip);
+    // 7. Frame Tang & Knuckle (Seamless Blued Steel Bridge to Grip)
+    const rearTangGeo = new THREE.BoxGeometry(0.046, 0.055, 0.042);
+    const rearTang = new THREE.Mesh(rearTangGeo, bluedSteelMat);
+    rearTang.position.set(0, 0.010, -0.122);
+    rearTang.castShadow = true;
+    revGroup.add(rearTang);
 
-    // Polished brass backstrap running along the grip spine
-    const backstrapGeo = new THREE.BoxGeometry(0.046, 0.18, 0.010);
+    const frontTangGeo = new THREE.BoxGeometry(0.040, 0.038, 0.036);
+    const frontTang = new THREE.Mesh(frontTangGeo, bluedSteelMat);
+    frontTang.position.set(0, -0.034, -0.052);
+    frontTang.castShadow = true;
+    revGroup.add(frontTang);
+
+    // 8. Authentic Ergonomic Walnut Grip (Sweeps gracefully backwards into the palm)
+    const gripGroup = new THREE.Group();
+
+    // Upper Grip Neck (Connects seamlessly under frame knuckle)
+    const upperGripGeo = new THREE.BoxGeometry(0.042, 0.068, 0.056);
+    const upperGrip = new THREE.Mesh(upperGripGeo, walnutWoodMat);
+    upperGrip.position.set(0, -0.032, -0.002);
+    upperGrip.castShadow = true;
+    gripGroup.add(upperGrip);
+
+    // Middle Grip (Contoured Palm Swell)
+    const midGripGeo = new THREE.BoxGeometry(0.046, 0.072, 0.064);
+    const midGrip = new THREE.Mesh(midGripGeo, walnutWoodMat);
+    midGrip.position.set(0, -0.090, -0.005);
+    midGrip.castShadow = true;
+    gripGroup.add(midGrip);
+
+    // Lower Grip (Flared Heel / Base)
+    const lowerGripGeo = new THREE.BoxGeometry(0.048, 0.056, 0.072);
+    const lowerGrip = new THREE.Mesh(lowerGripGeo, walnutWoodMat);
+    lowerGrip.position.set(0, -0.140, -0.008);
+    lowerGrip.castShadow = true;
+    gripGroup.add(lowerGrip);
+
+    // Rounded Walnut Lateral Cheeks (Soft highlight along sides)
+    const cheekGeo = new THREE.CylinderGeometry(0.026, 0.030, 0.165, 16);
+    const leftCheek = new THREE.Mesh(cheekGeo, walnutWoodMat);
+    leftCheek.position.set(0.016, -0.088, -0.005);
+    leftCheek.castShadow = true;
+    gripGroup.add(leftCheek);
+
+    const rightCheek = new THREE.Mesh(cheekGeo, walnutWoodMat);
+    rightCheek.position.set(-0.016, -0.088, -0.005);
+    rightCheek.castShadow = true;
+    gripGroup.add(rightCheek);
+
+    // Polished Brass Backstrap running along grip spine
+    const backstrapGeo = new THREE.BoxGeometry(0.048, 0.192, 0.008);
     const backstrap = new THREE.Mesh(backstrapGeo, polishedBrassMat);
-    backstrap.position.set(0, -0.08, -0.056);
+    backstrap.position.set(0, -0.088, -0.038);
     gripGroup.add(backstrap);
 
-    // Brass butt plate & lanyard loop
-    const buttPlateGeo = new THREE.BoxGeometry(0.048, 0.010, 0.072);
+    // Polished Brass Frontstrap along front finger curve
+    const frontstrapGeo = new THREE.BoxGeometry(0.044, 0.176, 0.006);
+    const frontstrap = new THREE.Mesh(frontstrapGeo, polishedBrassMat);
+    frontstrap.position.set(0, -0.082, 0.028);
+    gripGroup.add(frontstrap);
+
+    // Polished Brass Butt Plate & Lanyard Loop
+    const buttPlateGeo = new THREE.BoxGeometry(0.050, 0.012, 0.078);
     const buttPlate = new THREE.Mesh(buttPlateGeo, polishedBrassMat);
-    buttPlate.position.set(0, -0.168, -0.02);
+    buttPlate.position.set(0, -0.172, -0.008);
     gripGroup.add(buttPlate);
 
-    const lanyardGeo = new THREE.TorusGeometry(0.010, 0.0025, 6, 12);
+    const lanyardGeo = new THREE.TorusGeometry(0.012, 0.003, 8, 16);
     const lanyard = new THREE.Mesh(lanyardGeo, polishedBrassMat);
-    lanyard.position.set(0, -0.180, -0.02);
+    lanyard.position.set(0, -0.185, -0.008);
     gripGroup.add(lanyard);
 
-    // Brass medallion on left & right grip sides
-    const medalGeo = new THREE.CylinderGeometry(0.010, 0.010, 0.048, 12);
+    // Polished Brass Grip Medallion (Screw escutcheon on both flanks)
+    const medalGeo = new THREE.CylinderGeometry(0.010, 0.010, 0.050, 16);
     const medal = new THREE.Mesh(medalGeo, polishedBrassMat);
     medal.rotation.z = Math.PI / 2;
-    medal.position.set(0, -0.07, -0.016);
+    medal.position.set(0, -0.082, -0.005);
     gripGroup.add(medal);
 
-    // Natural clean handle sweep (~22 degrees) seamlessly joining frame
-    gripGroup.rotation.x = -0.38;
-    gripGroup.position.set(0, -0.045, -0.105);
+    // Natural graceful backwards sweep (~21.5 degrees, away from muzzle)
+    gripGroup.rotation.x = 0.38;
+    gripGroup.position.set(0, -0.026, -0.076);
     revGroup.add(gripGroup);
 
-    // Desk Rest Position & Rotation (Lying flat and straight on the racetrack)
+    // Desk Rest Position & Rotation (Lying flat and clean on the table felt)
     let restPos = new THREE.Vector3();
     let restRot = new THREE.Euler();
     let aimPos = new THREE.Vector3();
@@ -970,28 +1030,28 @@ export class GameScene {
 
     if (seatIndex === 0) {
       // Seat 0: You (South)
-      restPos.set(0.65, 0.042, 2.65);
+      restPos.set(0.70, 0.062, 2.50);
       restRot.set(0, -Math.PI / 4, Math.PI / 2);
       // Aim straight at player POV (level, zero roll distortion)
       aimPos.set(0.0, 1.10, 2.15);
       aimRot.set(-0.25, 0, 0); // Slight upward tilt pointing straight into player face/eyes!
     } else if (seatIndex === 1) {
       // Seat 1: Bot Ali (West)
-      restPos.set(-2.65, 0.042, 0.65);
+      restPos.set(-2.50, 0.062, 0.70);
       restRot.set(0, -Math.PI / 4 - Math.PI / 2, Math.PI / 2);
       // Aim straight at Bot Ali's temple (West - level, zero roll)
       aimPos.set(-2.40, 1.15, 0.0);
       aimRot.set(0, -Math.PI / 2, 0);
     } else if (seatIndex === 2) {
       // Seat 2: Bot Zeynep (North)
-      restPos.set(-0.65, 0.042, -2.65);
+      restPos.set(-0.70, 0.062, -2.50);
       restRot.set(0, -Math.PI / 4 - Math.PI, Math.PI / 2);
       // Aim straight at Bot Zeynep's temple (North - level, zero roll)
       aimPos.set(0.0, 1.15, -2.40);
       aimRot.set(0, Math.PI, 0);
     } else if (seatIndex === 3) {
       // Seat 3: Bot Mert (East)
-      restPos.set(2.65, 0.042, -0.65);
+      restPos.set(2.50, 0.062, -0.70);
       restRot.set(0, -Math.PI / 4 + Math.PI / 2, Math.PI / 2);
       // Aim straight at Bot Mert's temple (East - level, zero roll)
       aimPos.set(2.40, 1.15, 0.0);
@@ -1014,6 +1074,765 @@ export class GameScene {
       aimPos: aimPos.clone(),
       aimRot: aimRot.clone(),
     };
+  }
+
+  // 7. Hanging Profile Mirrors with Glass Shatter Physics & Shared Assets
+  initSharedMirrorAssets() {
+    if (this.sharedMirrorMats) return;
+
+    this.sharedMirrorMats = {
+      frameMat: new THREE.MeshStandardMaterial({
+        color: 0x14181c, // Titanium gunmetal
+        metalness: 0.90,
+        roughness: 0.22,
+      }),
+      brassBezelMat: new THREE.MeshStandardMaterial({
+        color: 0xd4af37, // Polished brass trim
+        metalness: 0.92,
+        roughness: 0.20,
+      }),
+      cableMat: new THREE.MeshStandardMaterial({
+        color: 0xc8d1d9, // High-tensile polished steel suspension cable
+        metalness: 0.95,
+        roughness: 0.18,
+      }),
+    };
+
+    // Staggered depth geometry to guarantee 100% zero Z-fighting
+    this.sharedMirrorGeos = {
+      bracketGeo: new THREE.TorusGeometry(0.018, 0.004, 8, 16),
+      outerFrameGeo: new THREE.BoxGeometry(1.02, 1.28, 0.030), // front at z = +0.015
+      neonBorderGeo: new THREE.BoxGeometry(0.92, 1.16, 0.034), // front at z = +0.017
+      paneGeo: new THREE.PlaneGeometry(0.88, 1.12),            // placed at z = +0.022 (5mm clear front clearance)
+    };
+  }
+
+  getMirrorBaseTransforms(visualSeatIndex) {
+    const isMob = this.isMobile();
+    const pos = new THREE.Vector3();
+    const rot = new THREE.Euler();
+
+    if (visualSeatIndex === 0) {
+      // South (Local Player / SEN - seated in first person, kept clear of camera frustum)
+      pos.set(0.0, -10.0, 0.0);
+      rot.set(0, 0, 0);
+    } else if (visualSeatIndex === 1) {
+      // West (Bot 1 / Left) - directly facing East across the table (head-on stare)
+      pos.set(isMob ? -3.75 : -4.15, isMob ? 1.10 : 1.20, -0.10);
+      rot.set(0.04, Math.PI / 2, 0);
+    } else if (visualSeatIndex === 2) {
+      // North (Bot 2 / Opposite) - facing South towards player across the table
+      pos.set(0.0, isMob ? 0.95 : 1.05, isMob ? -3.60 : -3.85);
+      rot.set(0.08, 0.0, 0);
+    } else if (visualSeatIndex === 3) {
+      // East (Bot 3 / Right) - directly facing West across the table (head-on stare)
+      pos.set(isMob ? 3.75 : 4.15, isMob ? 1.10 : 1.20, -0.10);
+      rot.set(0.04, -Math.PI / 2, 0);
+    }
+
+    return { pos, rot };
+  }
+
+  buildVerticalCablesForMirror(mirrorObj, basePos, baseRot, scale) {
+    if (mirrorObj.cableGroup) {
+      this.scene.remove(mirrorObj.cableGroup);
+      mirrorObj.cableGroup.traverse(child => {
+        if (child.geometry) child.geometry.dispose();
+      });
+      mirrorObj.cableGroup = null;
+    }
+
+    // Local player (visual seat 0) is first person: do NOT hang cables across the table!
+    if (mirrorObj.visualSeat === 0) return;
+
+    const cableGroup = new THREE.Group();
+    const ceilingY = 6.2;
+    const cableRadius = 0.003;
+    const cableMat = this.sharedMirrorMats.cableMat;
+
+    // Top mounting eyelet offsets in local mirrorGroup space (top edge of frame is y ~ 0.64)
+    const localBracketY = 0.64 * scale;
+    const localBracketX = 0.32 * scale;
+
+    const leftWorldOffset = new THREE.Vector3(-localBracketX, localBracketY, 0).applyEuler(baseRot);
+    const rightWorldOffset = new THREE.Vector3(localBracketX, localBracketY, 0).applyEuler(baseRot);
+
+    const leftAttach = basePos.clone().add(leftWorldOffset);
+    const rightAttach = basePos.clone().add(rightWorldOffset);
+
+    // Left strictly vertical cable
+    const leftLen = Math.max(0.5, ceilingY - leftAttach.y);
+    const leftGeo = new THREE.CylinderGeometry(cableRadius, cableRadius, leftLen, 8);
+    const leftMesh = new THREE.Mesh(leftGeo, cableMat);
+    leftMesh.position.set(leftAttach.x, leftAttach.y + leftLen / 2, leftAttach.z);
+    cableGroup.add(leftMesh);
+
+    // Right strictly vertical cable
+    const rightLen = Math.max(0.5, ceilingY - rightAttach.y);
+    const rightGeo = new THREE.CylinderGeometry(cableRadius, cableRadius, rightLen, 8);
+    const rightMesh = new THREE.Mesh(rightGeo, cableMat);
+    rightMesh.position.set(rightAttach.x, rightAttach.y + rightLen / 2, rightAttach.z);
+    cableGroup.add(rightMesh);
+
+    this.scene.add(cableGroup);
+    mirrorObj.cableGroup = cableGroup;
+  }
+
+  createAllMirrors() {
+    this.initSharedMirrorAssets();
+    this.playerMirrors = [];
+    for (let i = 0; i < 4; i++) {
+      const mirror = this.createMirrorForSeat(i);
+      this.playerMirrors.push(mirror);
+    }
+  }
+
+  updateMirrorPositions() {
+    if (!this.playerMirrors || this.playerMirrors.length === 0) return;
+    const isMob = this.isMobile();
+    const scale = isMob ? 0.90 : 1.04;
+
+    this.playerMirrors.forEach(mirror => {
+      const { pos, rot } = this.getMirrorBaseTransforms(mirror.visualSeat);
+      mirror.basePos.copy(pos);
+      mirror.baseRot.copy(rot);
+      if (!mirror.isShattered) {
+        mirror.group.position.copy(pos);
+        mirror.group.rotation.copy(rot);
+      }
+      mirror.group.scale.setScalar(scale);
+      this.buildVerticalCablesForMirror(mirror, pos, rot, scale);
+    });
+  }
+
+  createMirrorForSeat(visualSeatIndex) {
+    this.initSharedMirrorAssets();
+    const mirrorGroup = new THREE.Group();
+    const isMob = this.isMobile();
+    const scale = isMob ? 0.90 : 1.04;
+    mirrorGroup.scale.setScalar(scale);
+
+    const { pos: basePos, rot: baseRot } = this.getMirrorBaseTransforms(visualSeatIndex);
+
+    const seatColor = SEAT_COLORS[visualSeatIndex % SEAT_COLORS.length];
+    const neonMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(seatColor.border),
+      emissive: new THREE.Color(seatColor.border),
+      emissiveIntensity: 0.85,
+      roughness: 0.3,
+    });
+
+    const mats = this.sharedMirrorMats;
+    const geos = this.sharedMirrorGeos;
+
+    // Top mounting eyelets (Attached to frame, where vertical cables meet)
+    const leftBracket = new THREE.Mesh(geos.bracketGeo, mats.brassBezelMat);
+    leftBracket.position.set(-0.32, 0.64, 0);
+    mirrorGroup.add(leftBracket);
+
+    const rightBracket = new THREE.Mesh(geos.bracketGeo, mats.brassBezelMat);
+    rightBracket.position.set(0.32, 0.64, 0);
+    mirrorGroup.add(rightBracket);
+
+    // 1. Main Outer Frame (Dark gunmetal with beveled corners, z-center = 0, depth = 0.030)
+    const outerFrame = new THREE.Mesh(geos.outerFrameGeo, mats.frameMat);
+    outerFrame.castShadow = true;
+    mirrorGroup.add(outerFrame);
+
+    // 2. Glowing Neon Seat Frame Edge (depth = 0.034, slightly proud of frame)
+    const neonBorder = new THREE.Mesh(geos.neonBorderGeo, neonMat);
+    mirrorGroup.add(neonBorder);
+
+    // 3. Canvas Texture Glass Pane (Single FrontSide plane at z = +0.022, zero Z-fighting)
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 640;
+    const canvasTexture = new THREE.CanvasTexture(canvas);
+    canvasTexture.anisotropy = 4;
+
+    const paneMat = new THREE.MeshStandardMaterial({
+      map: canvasTexture,
+      roughness: 0.12,
+      metalness: 0.20,
+      side: THREE.FrontSide, // FrontSide only: completely eliminates front-back self-occlusion flicker
+    });
+    const paneMesh = new THREE.Mesh(geos.paneGeo, paneMat);
+    paneMesh.position.set(0, 0, 0.022);
+    mirrorGroup.add(paneMesh);
+
+    mirrorGroup.position.copy(basePos);
+    mirrorGroup.rotation.copy(baseRot);
+
+    if (visualSeatIndex === 0) {
+      mirrorGroup.visible = false; // Local player POV: off-screen, no table clutter
+    }
+    this.scene.add(mirrorGroup);
+
+    const mirrorObj = {
+      visualSeat: visualSeatIndex,
+      group: mirrorGroup,
+      basePos: basePos.clone(),
+      baseRot: baseRot.clone(),
+      canvas: canvas,
+      ctx: canvas.getContext('2d'),
+      texture: canvasTexture,
+      neonMat: neonMat,
+      paneMesh: paneMesh,
+      paneMat: paneMat,
+      cableGroup: null,
+      isShattered: false,
+      isDead: false,
+      jerkOffset: 0,
+      cachedPlayer: null,
+      actualSeat: visualSeatIndex,
+      renderedStateKey: '',
+    };
+
+    // Build vertical suspension cables hanging straight from ceiling
+    this.buildVerticalCablesForMirror(mirrorObj, basePos, baseRot, scale);
+
+    // Initial render with default safe player
+    const defaultPlayer = {
+      name: (visualSeatIndex === 0) ? 'Sen' : `Bot ${visualSeatIndex}`,
+      seat: visualSeatIndex,
+      isBot: visualSeatIndex !== 0,
+      lives: 2,
+      isDead: false,
+    };
+    mirrorObj.cachedPlayer = defaultPlayer;
+    this.renderMirrorCanvas(mirrorObj, defaultPlayer, visualSeatIndex);
+
+    return mirrorObj;
+  }
+
+  drawRoundedRect(ctx, x, y, w, h, r) {
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, w, h, r);
+    } else {
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.arcTo(x + w, y, x + w, y + r, r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+      ctx.lineTo(x + r, y + h);
+      ctx.arcTo(x, y + h, x, y + h - r, r);
+      ctx.lineTo(x, y + r);
+      ctx.arcTo(x, y, x + r, y, r);
+    }
+  }
+
+  renderMirrorCanvas(mirrorObj, player, actualSeatIndex, forceRedraw = false) {
+    if (!mirrorObj || !mirrorObj.ctx) return;
+    if (mirrorObj.visualSeat === 0) return; // Visual seat 0 is off-screen for local first-person player
+
+    const actualSeat = Number(actualSeatIndex !== undefined ? actualSeatIndex : (player?.seat || 0));
+    const seatColor = (SEAT_COLORS && SEAT_COLORS[actualSeat % SEAT_COLORS.length]) || { border: '#ffd32a', bg: 'rgba(255, 211, 42, 0.18)' };
+    const isDead = !!mirrorObj.isDead;
+    const isShattered = !!mirrorObj.isShattered;
+
+    const p = player || mirrorObj.cachedPlayer || {
+      name: (actualSeat === 0) ? 'Sen' : `Bot ${actualSeat}`,
+      seat: actualSeat,
+      isBot: actualSeat !== 0,
+      lives: 2,
+      isDead: false,
+    };
+    mirrorObj.cachedPlayer = p;
+    mirrorObj.actualSeat = actualSeat;
+
+    const lives = Number(p?.lives !== undefined ? p.lives : (p?.isDead ? 0 : 2));
+
+    // Host performance optimization: Dirty-check state to eliminate redundant 2D canvas draws and GPU texture uploads
+    const stateKey = `${p.name}_${actualSeat}_${lives}_${isDead ? 1 : 0}_${isShattered ? 1 : 0}`;
+    if (!forceRedraw && mirrorObj.renderedStateKey === stateKey) {
+      return; // Skip redraw: nothing changed on this mirror
+    }
+    mirrorObj.renderedStateKey = stateKey;
+
+    const ctx = mirrorObj.ctx;
+    const w = 512;
+    const h = 640;
+
+    try {
+      ctx.clearRect(0, 0, w, h);
+
+      // 1. Dark tinted mirror obsidian background
+      const bgGrad = ctx.createRadialGradient(256, 300, 40, 256, 320, 360);
+      if (isDead) {
+        bgGrad.addColorStop(0, '#3a080d');
+        bgGrad.addColorStop(0.7, '#1a0406');
+        bgGrad.addColorStop(1, '#090102');
+      } else {
+        bgGrad.addColorStop(0, '#1c242b');
+        bgGrad.addColorStop(0.65, '#10151a');
+        bgGrad.addColorStop(1, '#080a0d');
+      }
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2. High-roller fine grid & Balatro retro texture
+      ctx.strokeStyle = isDead ? 'rgba(255, 71, 87, 0.06)' : 'rgba(255, 255, 255, 0.04)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 32) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      // 3. Diagonal glass specular reflection sweep
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+      ctx.beginPath();
+      ctx.moveTo(120, 0);
+      ctx.lineTo(240, 0);
+      ctx.lineTo(0, 240);
+      ctx.lineTo(0, 120);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(340, 0);
+      ctx.lineTo(512, 0);
+      ctx.lineTo(0, 512);
+      ctx.lineTo(0, 340);
+      ctx.closePath();
+      ctx.fill();
+
+      // 4. Top Seat Header Pill Tag
+      ctx.save();
+      const tagText = (p && p.isBot)
+        ? `KOLTUK #${actualSeat + 1} • BOT`
+        : (actualSeat === this.localSeatIndex ? `KOLTUK #${actualSeat + 1} (SEN)` : `KOLTUK #${actualSeat + 1}`);
+      ctx.fillStyle = isDead ? '#ff4757' : seatColor.border;
+      ctx.beginPath();
+      this.drawRoundedRect(ctx, 86, 26, 340, 50, 25);
+      ctx.fill();
+
+      ctx.fillStyle = '#0a100d';
+      ctx.font = '900 22px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tagText, 256, 51);
+      ctx.restore();
+
+      // 5. Avatar Portrait
+      const avatar = getAvatarForPlayer(p, actualSeat);
+      const circleCenterX = 256;
+      const circleCenterY = 230;
+      const circleRadius = 118;
+
+      // Glowing circle frame
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(circleCenterX, circleCenterY, circleRadius + 6, 0, Math.PI * 2);
+      ctx.fillStyle = isDead ? 'rgba(255, 71, 87, 0.4)' : seatColor.bg;
+      ctx.fill();
+      ctx.strokeStyle = isDead ? '#ff4757' : seatColor.border;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Inner clipped avatar circle
+      ctx.beginPath();
+      ctx.arc(circleCenterX, circleCenterY, circleRadius, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Avatar background
+      ctx.fillStyle = isDead ? '#240608' : (avatar.themeColor || '#2c3e50');
+      ctx.fillRect(circleCenterX - circleRadius, circleCenterY - circleRadius, circleRadius * 2, circleRadius * 2);
+
+      // Immediate visible fallback avatar letter
+      ctx.fillStyle = isDead ? '#ff6b81' : '#ffffff';
+      ctx.font = '900 80px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const initialChar = (p.name ? p.name[0] : (p.isBot ? 'B' : 'S')).toUpperCase();
+      ctx.fillText(initialChar, circleCenterX, circleCenterY);
+
+      // Draw Avatar SVG image if loaded (cached across mirrors)
+      const avatarId = avatar?.id || `seat_${actualSeat}`;
+      const cachedImg = this.avatarImageCache ? this.avatarImageCache.get(avatarId) : null;
+
+      if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+        if (isDead) {
+          ctx.filter = 'grayscale(100%) brightness(50%)';
+        }
+        ctx.drawImage(
+          cachedImg,
+          circleCenterX - circleRadius,
+          circleCenterY - circleRadius,
+          circleRadius * 2,
+          circleRadius * 2
+        );
+        ctx.filter = 'none';
+      } else if (this.avatarImageCache && !this.avatarImageCache.has(avatarId) && avatar && avatar.svg) {
+        // Load avatar image asynchronously and cache globally across mirrors
+        this.avatarImageCache.set(avatarId, null);
+        try {
+          let svgContent = avatar.svg;
+          if (!svgContent.includes('width=')) {
+            svgContent = svgContent.replace('<svg ', '<svg width="220" height="220" ');
+          }
+          const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => {
+            this.avatarImageCache.set(avatarId, img);
+            URL.revokeObjectURL(url);
+            this.renderMirrorCanvas(mirrorObj, mirrorObj.cachedPlayer, mirrorObj.actualSeat);
+          };
+          img.onerror = () => {
+            this.avatarImageCache.delete(avatarId);
+            URL.revokeObjectURL(url);
+          };
+          img.src = url;
+        } catch (e) {
+          this.avatarImageCache.delete(avatarId);
+        }
+      }
+      ctx.restore();
+
+      // 6. Player Display Name
+      const name = p?.name || `Oyuncu ${actualSeat + 1}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isDead ? '#ff6b81' : '#ffd32a';
+      ctx.font = '900 36px "Courier New", monospace';
+      const maxChars = 16;
+      const displayName = name.length > maxChars ? name.substring(0, maxChars) + '..' : name;
+      ctx.fillText(displayName.toUpperCase(), 256, 400);
+
+      // 7. Lives / Status Pill
+      const lives = Number(p?.lives !== undefined ? p.lives : (p?.isDead ? 0 : 2));
+      ctx.beginPath();
+      this.drawRoundedRect(ctx, 126, 442, 260, 52, 26);
+      ctx.fillStyle = isDead ? 'rgba(255, 71, 87, 0.25)' : 'rgba(0, 0, 0, 0.6)';
+      ctx.fill();
+      ctx.strokeStyle = isDead ? '#ff4757' : (lives > 1 ? '#2ed573' : '#ffa502');
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      if (isDead) {
+        ctx.fillStyle = '#ff4757';
+        ctx.font = '900 26px "Courier New", monospace';
+        ctx.fillText('💀 ELENDİ', 256, 468);
+      } else {
+        ctx.fillStyle = lives > 1 ? '#2ed573' : '#ffa502';
+        ctx.font = '900 25px "Courier New", monospace';
+        const pips = lives === 2 ? '●● 2 CAN' : (lives === 1 ? '● 1 CAN' : '0 CAN');
+        ctx.fillText(pips, 256, 468);
+      }
+
+      // 8. Dynamic Glass Spiderweb Fracture Pattern (if shattered)
+      if (isShattered) {
+        this.drawGlassFracture(ctx, circleCenterX, circleCenterY, isDead);
+      }
+
+      mirrorObj.texture.needsUpdate = true;
+    } catch (err) {
+      console.warn('[Mirror Render Warning]', err);
+    }
+  }
+
+  drawGlassFracture(ctx, cx, cy, isDead) {
+    ctx.save();
+
+    // 1. Central bullet impact crater
+    ctx.beginPath();
+    ctx.arc(cx, cy, 28, 0, Math.PI * 2);
+    ctx.fillStyle = '#050709';
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Powdered glass ring around crater
+    ctx.beginPath();
+    ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // 2. 16 Primary radiating jagged fracture rays extending across mirror
+    const rayAngles = [
+      0.1, 0.45, 0.9, 1.35, 1.8, 2.25, 2.65, 3.1,
+      3.55, 3.95, 4.4, 4.85, 5.25, 5.65, 6.0, 6.25
+    ];
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = 2;
+
+    rayAngles.forEach(ang => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      let curX = cx;
+      let curY = cy;
+      const steps = 6;
+      const stepLen = 50;
+
+      for (let s = 1; s <= steps; s++) {
+        const jitter = (Math.random() - 0.5) * 0.25;
+        curX += Math.cos(ang + jitter) * stepLen;
+        curY += Math.sin(ang + jitter) * stepLen;
+        ctx.lineTo(curX, curY);
+      }
+      ctx.stroke();
+    });
+
+    // 3. Concentric jagged polygon rings connecting the fracture rays
+    [60, 110, 170, 230, 290].forEach(r => {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      const points = 12;
+      for (let p = 0; p <= points; p++) {
+        const theta = (p / points) * Math.PI * 2;
+        const rad = r + (Math.random() - 0.5) * 22;
+        const px = cx + Math.cos(theta) * rad;
+        const py = cy + Math.sin(theta) * rad;
+        if (p === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    });
+
+    // 4. White frosted shard edge highlights
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 40 + Math.random() * 120;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+      ctx.lineTo(cx + Math.cos(a + 0.3) * (d + 60), cy + Math.sin(a + 0.3) * (d + 60));
+      ctx.lineTo(cx + Math.cos(a - 0.2) * (d + 80), cy + Math.sin(a - 0.2) * (d + 80));
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (isDead) {
+      // Blood red fracture glow on fatal shot
+      ctx.fillStyle = 'rgba(255, 71, 87, 0.28)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 140, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  // Update all 4 mirrors with latest players, lives, and visual seat mapping
+  updatePlayerMirrors(players = [], localSeatIndex = this.localSeatIndex) {
+    if (!this.playerMirrors || this.playerMirrors.length === 0) return;
+    this.lastCachedPlayers = players;
+
+    this.playerMirrors.forEach((mirror, visualSeat) => {
+      // Mapping: actualSeatIndex = (visualSeat + localSeatIndex) % 4
+      const actualSeat = (visualSeat + Number(localSeatIndex || 0)) % 4;
+      const player = (players && players[actualSeat])
+        ? players[actualSeat]
+        : { name: `Oyuncu ${actualSeat + 1}`, seat: actualSeat, lives: 2, isDead: false };
+
+      const seatColor = (SEAT_COLORS && SEAT_COLORS[actualSeat % SEAT_COLORS.length]) || { border: '#ffd32a', bg: 'rgba(255, 211, 42, 0.18)' };
+      if (mirror.neonMat) {
+        mirror.neonMat.color.set(seatColor.border);
+        mirror.neonMat.emissive.set(seatColor.border);
+      }
+      if (player.isDead) {
+        mirror.isDead = true;
+      }
+      this.renderMirrorCanvas(mirror, player, actualSeat);
+    });
+  }
+
+  // Dramatically shatter the mirror of the player who was shot
+  shatterMirror(actualSeatIndex, isDead = false) {
+    const visualSeat = this.getVisualSeatIndex(actualSeatIndex);
+    const mirror = this.playerMirrors[visualSeat];
+
+    // Play synthesized glass shattering audio
+    soundEngine.playGlassShatter();
+
+    if (visualSeat === 0) {
+      // Local player took the bullet! Shatter from camera POV
+      this.spawnCameraGlassShards();
+      return;
+    }
+
+    if (!mirror) return;
+    mirror.isShattered = true;
+    mirror.isDead = isDead;
+    mirror.jerkOffset = 0.14;
+
+    // Redraw canvas with spiderweb fracture pattern (forceRedraw = true)
+    this.renderMirrorCanvas(mirror, mirror.cachedPlayer, actualSeatIndex, true);
+
+    // Spawn 42 3D crystal glass shard meshes
+    this.spawnGlassShards(mirror);
+  }
+
+  // Spawn 3D exploding glass shard meshes with physics
+  spawnGlassShards(mirror) {
+    const normalDir = new THREE.Vector3(0, 0, 1).applyQuaternion(mirror.group.quaternion).normalize();
+    const mirrorMatrix = mirror.group.matrixWorld;
+
+    const shardCount = 42;
+    for (let i = 0; i < shardCount; i++) {
+      const s = 0.04 + Math.random() * 0.09;
+      const a1 = Math.random() * Math.PI * 0.6;
+      const a2 = a1 + 0.8 + Math.random() * 1.3;
+
+      const shardGeo = new THREE.BufferGeometry();
+      const v0 = new THREE.Vector3(0, 0, 0);
+      const v1 = new THREE.Vector3(Math.cos(a1) * s, Math.sin(a1) * s, (Math.random() - 0.5) * 0.006);
+      const v2 = new THREE.Vector3(Math.cos(a2) * s * 1.25, Math.sin(a2) * s * 1.25, (Math.random() - 0.5) * 0.006);
+
+      const vertices = new Float32Array([
+        v0.x, v0.y, v0.z,
+        v1.x, v1.y, v1.z,
+        v2.x, v2.y, v2.z,
+        v0.x, v0.y, v0.z,
+        v2.x, v2.y, v2.z,
+        v1.x, v1.y, v1.z,
+      ]);
+      shardGeo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+      shardGeo.computeVertexNormals();
+
+      const shardMat = new THREE.MeshStandardMaterial({
+        color: 0xe0f7fa,
+        metalness: 0.90,
+        roughness: 0.06,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+      });
+
+      const shardMesh = new THREE.Mesh(shardGeo, shardMat);
+
+      // Local origin distributed across mirror pane face
+      const localX = (Math.random() - 0.5) * 0.78;
+      const localY = (Math.random() - 0.5) * 0.98;
+      const localOrigin = new THREE.Vector3(localX, localY, 0.030);
+      shardMesh.position.copy(localOrigin).applyMatrix4(mirrorMatrix);
+
+      // Explosive forward blast velocity vector
+      const speed = 2.5 + Math.random() * 3.8;
+      const spread = new THREE.Vector3(
+        (Math.random() - 0.5) * 1.6,
+        (Math.random() - 0.2) * 2.0,
+        (Math.random() - 0.5) * 1.6
+      );
+      const vel = normalDir.clone().multiplyScalar(speed).add(spread);
+
+      const rotVel = new THREE.Vector3(
+        (Math.random() - 0.5) * 22,
+        (Math.random() - 0.5) * 22,
+        (Math.random() - 0.5) * 22
+      );
+
+      this.scene.add(shardMesh);
+      this.glassShards.push({
+        mesh: shardMesh,
+        vel: vel,
+        rotVel: rotVel,
+        life: 1.0,
+        decay: 0.008 + Math.random() * 0.006,
+      });
+    }
+  }
+
+  // Camera POV glass shatter blast when local player gets shot
+  spawnCameraGlassShards() {
+    if (!this.camera) return;
+    const camPos = this.camera.position.clone();
+    const camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const origin = camPos.clone().addScaledVector(camDir, 1.4);
+
+    const shardCount = 45;
+    for (let i = 0; i < shardCount; i++) {
+      const s = 0.05 + Math.random() * 0.09;
+      const a1 = Math.random() * Math.PI * 0.6;
+      const a2 = a1 + 0.8 + Math.random() * 1.3;
+
+      const shardGeo = new THREE.BufferGeometry();
+      const v0 = new THREE.Vector3(0, 0, 0);
+      const v1 = new THREE.Vector3(Math.cos(a1) * s, Math.sin(a1) * s, (Math.random() - 0.5) * 0.008);
+      const v2 = new THREE.Vector3(Math.cos(a2) * s * 1.25, Math.sin(a2) * s * 1.25, (Math.random() - 0.5) * 0.008);
+
+      const vertices = new Float32Array([
+        v0.x, v0.y, v0.z,
+        v1.x, v1.y, v1.z,
+        v2.x, v2.y, v2.z,
+        v0.x, v0.y, v0.z,
+        v2.x, v2.y, v2.z,
+        v1.x, v1.y, v1.z,
+      ]);
+      shardGeo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+      shardGeo.computeVertexNormals();
+
+      const shardMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        metalness: 0.90,
+        roughness: 0.06,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+      });
+
+      const shardMesh = new THREE.Mesh(shardGeo, shardMat);
+      shardMesh.position.copy(origin).add(new THREE.Vector3(
+        (Math.random() - 0.5) * 1.2,
+        (Math.random() - 0.5) * 0.9,
+        (Math.random() - 0.5) * 0.3
+      ));
+
+      const vel = camDir.clone().multiplyScalar(2.0 + Math.random() * 3.5).add(new THREE.Vector3(
+        (Math.random() - 0.5) * 2.5,
+        (Math.random() - 0.5) * 2.0,
+        (Math.random() - 0.5) * 1.5
+      ));
+
+      this.scene.add(shardMesh);
+      this.glassShards.push({
+        mesh: shardMesh,
+        vel: vel,
+        rotVel: new THREE.Vector3((Math.random() - 0.5) * 22, (Math.random() - 0.5) * 22, (Math.random() - 0.5) * 22),
+        life: 1.0,
+        decay: 0.010 + Math.random() * 0.007,
+      });
+    }
+  }
+
+  // Reset mirrors for a clean fresh game
+  resetMirrors() {
+    if (!this.playerMirrors) return;
+    this.playerMirrors.forEach(mirror => {
+      mirror.isShattered = false;
+      mirror.isDead = false;
+      mirror.jerkOffset = 0;
+      mirror.renderedStateKey = '';
+      mirror.group.position.copy(mirror.basePos);
+      mirror.group.rotation.copy(mirror.baseRot);
+      if (mirror.cachedPlayer) {
+        mirror.cachedPlayer.isDead = false;
+        const actualSeat = (mirror.visualSeat + Number(this.localSeatIndex || 0)) % 4;
+        this.renderMirrorCanvas(mirror, mirror.cachedPlayer, actualSeat, true);
+      }
+    });
+
+    if (this.glassShards) {
+      this.glassShards.forEach(s => {
+        this.scene.remove(s.mesh);
+        s.mesh.geometry.dispose();
+        s.mesh.material.dispose();
+      });
+      this.glassShards = [];
+    }
   }
 
   createAmbientDust() {
@@ -1897,13 +2716,13 @@ export class GameScene {
     this.camera.aspect = aspect;
 
     // Responsive FOV:
-    // Mobile Portrait (Android / iPhone): aspect < 0.75 -> fov 56 to frame full poker table
-    // Tablet Portrait (iPad): aspect < 1.05 -> fov 50
+    // Mobile Portrait (Android / iPhone): aspect < 0.75 -> fov 58 to frame full poker table and mirrors
+    // Tablet Portrait (iPad): aspect < 1.05 -> fov 52
     // PC Desktop / iPad Landscape: aspect >= 1.05 -> fov 45
     if (aspect < 0.75) {
-      this.camera.fov = 56;
+      this.camera.fov = 58;
     } else if (aspect < 1.05) {
-      this.camera.fov = 50;
+      this.camera.fov = 52;
     } else {
       this.camera.fov = height <= 520 ? 48 : 45;
     }
@@ -1912,6 +2731,8 @@ export class GameScene {
     this.renderer.setSize(width, height);
     const maxPR = this.isMobile() ? 1.0 : 1.5;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxPR));
+
+    this.updateMirrorPositions();
   }
 
   animate() {
@@ -1956,12 +2777,106 @@ export class GameScene {
       }
     }
 
+    // Smooth clamped delta-time for physics and animations
+    const now = performance.now();
+    const dt = Math.min((now - (this.lastFrameTime || now)) / 1000, 0.033);
+    this.lastFrameTime = now;
+
+    // Update 3D exploding crystal glass shard particles
+    if (this.glassShards.length > 0) {
+      for (let i = this.glassShards.length - 1; i >= 0; i--) {
+        const gs = this.glassShards[i];
+        gs.mesh.position.addScaledVector(gs.vel, dt);
+        gs.mesh.rotation.x += gs.rotVel.x * dt;
+        gs.mesh.rotation.y += gs.rotVel.y * dt;
+        gs.mesh.rotation.z += gs.rotVel.z * dt;
+
+        // Realistic gravity
+        gs.vel.y -= 7.5 * dt;
+
+        // Table felt bounce with energy damping
+        if (gs.mesh.position.y <= 0.02 && gs.vel.y < 0) {
+          gs.vel.y = -gs.vel.y * 0.35;
+          gs.vel.x *= 0.68;
+          gs.vel.z *= 0.68;
+        }
+
+        gs.life -= gs.decay;
+        if (gs.mesh.material) {
+          gs.mesh.material.opacity = Math.max(0, gs.life * 0.95);
+        }
+
+        if (gs.life <= 0) {
+          this.scene.remove(gs.mesh);
+          gs.mesh.geometry.dispose();
+          gs.mesh.material.dispose();
+          this.glassShards.splice(i, 1);
+        }
+      }
+    }
+
+    // Subtle gentle floating idle motion for hanging mirrors
+    if (this.playerMirrors && this.playerMirrors.length > 0) {
+      const now = performance.now();
+      const t = now * 0.0018;
+      this.playerMirrors.forEach((m, idx) => {
+        if (!m.isShattered) {
+          const dy = Math.sin(t + idx * 1.5) * 0.016;
+          m.group.position.y = m.basePos.y + dy;
+          m.group.rotation.z = (m.baseRot?.z || 0) + Math.sin(t * 0.7 + idx) * 0.005;
+          if (m.cableGroup) {
+            m.cableGroup.position.y = dy;
+          }
+        } else if (m.jerkOffset > 0.001) {
+          m.jerkOffset *= 0.93;
+          m.group.position.y = m.basePos.y + m.jerkOffset;
+          m.group.rotation.x = m.baseRot.x + (Math.sin(now * 0.04) * m.jerkOffset * 0.4);
+          if (m.cableGroup) {
+            m.cableGroup.position.y = m.jerkOffset;
+          }
+        }
+      });
+    }
+
     this.renderer.render(this.scene, this.camera);
   }
 
   destroy() {
     this.animating = false;
     window.removeEventListener('resize', this.onWindowResize.bind(this));
+    if (this.glassShards) {
+      this.glassShards.forEach(s => {
+        this.scene.remove(s.mesh);
+        s.mesh.geometry.dispose();
+        s.mesh.material.dispose();
+      });
+      this.glassShards = [];
+    }
+    if (this.playerMirrors) {
+      this.playerMirrors.forEach(m => {
+        if (m.cableGroup) {
+          this.scene.remove(m.cableGroup);
+          m.cableGroup.traverse(child => {
+            if (child.geometry) child.geometry.dispose();
+          });
+        }
+        if (m.texture) m.texture.dispose();
+        if (m.paneMat) m.paneMat.dispose();
+        if (m.neonMat) m.neonMat.dispose();
+      });
+      this.playerMirrors = [];
+    }
+    if (this.sharedMirrorMats) {
+      Object.values(this.sharedMirrorMats).forEach(mat => mat.dispose());
+      this.sharedMirrorMats = null;
+    }
+    if (this.sharedMirrorGeos) {
+      Object.values(this.sharedMirrorGeos).forEach(geo => geo.dispose());
+      this.sharedMirrorGeos = null;
+    }
+    if (this.avatarImageCache) {
+      this.avatarImageCache.clear();
+    }
     if (this.renderer && this.renderer.domElement) {
       this.renderer.dispose();
       this.container.removeChild(this.renderer.domElement);

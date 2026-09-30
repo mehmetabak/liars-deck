@@ -1018,41 +1018,54 @@ export class P2PNetwork {
     if (extraData.rouletteResult) safeExtra.rouletteResult = extraData.rouletteResult;
     if (extraData.isNewRound) safeExtra.isNewRound = extraData.isNewRound;
 
-    this.connections.forEach((conn) => {
-      if (conn.open) {
-        // 1. ÖNCELİK: peerSeatMap'ten koltuğu al
-        let seat = this.peerSeatMap.get(conn.peer);
+    // Host optimization: Cache serialized seat states to avoid redundant CPU deep-clones
+    const seatStateCache = new Map();
 
-        // 2. ÖNCELİK (Fallback): Eşleşme yoksa roomSlots içindeki peerId üzerinden bul
-        if (seat === undefined) {
-          const slot = this.roomSlots.find((s) => s.peerId === conn.peer);
-          if (slot) {
-            seat = slot.seat;
-            this.peerSeatMap.set(conn.peer, seat);
+    if (this.connections && this.connections.size > 0) {
+      this.connections.forEach((conn) => {
+        if (conn.open) {
+          let seat = this.peerSeatMap.get(conn.peer);
+          if (seat === undefined) {
+            const slot = this.roomSlots.find((s) => s.peerId === conn.peer);
+            if (slot) {
+              seat = slot.seat;
+              this.peerSeatMap.set(conn.peer, seat);
+            }
           }
-        }
+          if (seat === undefined) {
+            const playerSlot = this.roomSlots.find((s) => s.type === 'PLAYER' && s.seat !== 0);
+            seat = playerSlot ? playerSlot.seat : 1;
+          }
 
-        // 3. ÖNCELİK: Hâlâ bulunamadıysa bağlı olan ilk misafir oyuncu koltuğuna ver (Host koltuğu 0'a düşmeyi engeller)
-        if (seat === undefined) {
-          const playerSlot = this.roomSlots.find((s) => s.type === 'PLAYER' && s.seat !== 0);
-          seat = playerSlot ? playerSlot.seat : 1;
-        }
+          let state = seatStateCache.get(seat);
+          if (!state) {
+            state = this.serializeState(seat, safeExtra);
+            seatStateCache.set(seat, state);
+          }
 
-        conn.send({
-          type: 'STATE_UPDATE',
-          state: this.serializeState(seat, safeExtra),
-        });
-      }
-    });
+          conn.send({
+            type: 'STATE_UPDATE',
+            state: state,
+          });
+        }
+      });
+    }
 
     // Host'un kendi yerel ekranını da senkronize et
     if (this.onStatus) {
       this._suppressBroadcast = true;
-      this.onStatus({
-        status: 'STATE_UPDATE',
-        state: this.serializeState(this.mySeatIndex, safeExtra),
-      });
-      this._suppressBroadcast = false;
+      try {
+        let hostState = seatStateCache.get(this.mySeatIndex);
+        if (!hostState) {
+          hostState = this.serializeState(this.mySeatIndex, safeExtra);
+        }
+        this.onStatus({
+          status: 'STATE_UPDATE',
+          state: hostState,
+        });
+      } finally {
+        this._suppressBroadcast = false;
+      }
     }
   }
 

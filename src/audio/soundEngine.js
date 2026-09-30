@@ -312,6 +312,66 @@ class SoundEngine {
       osc.stop(time + 0.55);
     });
   }
+
+  // Visceral, explosive glass shattering sound (Bullet impact + cracking + crystal shard scatter)
+  playGlassShatter() {
+    if (!this.enabled || !this.ensureContext()) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Initial sharp impact transient (Bullet striking glass surface)
+    const crackOsc = this.ctx.createOscillator();
+    const crackGain = this.ctx.createGain();
+    crackOsc.type = 'sawtooth';
+    crackOsc.frequency.setValueAtTime(2800, now);
+    crackOsc.frequency.exponentialRampToValueAtTime(100, now + 0.08);
+    crackGain.gain.setValueAtTime(0.40, now);
+    crackGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    crackOsc.connect(crackGain);
+    crackGain.connect(this.ctx.destination);
+    crackOsc.start(now);
+    crackOsc.stop(now + 0.09);
+
+    // 2. Heavy explosive burst of splintering glass noise
+    const bufferSize = Math.floor(this.ctx.sampleRate * 0.45);
+    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const output = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      output[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.09));
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    const noiseFilter = this.ctx.createBiquadFilter();
+    noiseFilter.type = 'bandpass';
+    noiseFilter.frequency.setValueAtTime(4200, now);
+    noiseFilter.Q.setValueAtTime(2.8, now);
+
+    const noiseGain = this.ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.45, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.40);
+
+    noise.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseGain.connect(this.ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.45);
+
+    // 3. Resonant crystal glass tinkling and high-frequency shard ringing
+    const chimeFreqs = [3400, 4800, 6200, 7500, 8900];
+    chimeFreqs.forEach((freq, idx) => {
+      const chime = this.ctx.createOscillator();
+      const chimeGain = this.ctx.createGain();
+      chime.type = 'sine';
+      const chimeTime = now + idx * 0.025;
+      chime.frequency.setValueAtTime(freq + (Math.random() - 0.5) * 250, chimeTime);
+      chimeGain.gain.setValueAtTime(0.15 / (idx + 1), chimeTime);
+      chimeGain.gain.exponentialRampToValueAtTime(0.0001, chimeTime + 0.45 + idx * 0.08);
+
+      chime.connect(chimeGain);
+      chimeGain.connect(this.ctx.destination);
+      chime.start(chimeTime);
+      chime.stop(chimeTime + 0.65);
+    });
+  }
 }
 
 export const soundEngine = new SoundEngine();
