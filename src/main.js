@@ -2355,6 +2355,11 @@ class AppController {
       if (state.shotsFired !== undefined) {
         this.engine.shotsFired = Number(state.shotsFired);
       }
+      // Sync host-computed chamberOdds so client displays correct odds
+      // (client doesn't have chamberSlot/bulletSlots for security reasons)
+      if (state.chamberOdds !== undefined) {
+        this.engine._remoteChamberOdds = state.chamberOdds;
+      }
       if (state.phase !== undefined) {
         this.engine.phase = state.phase;
       }

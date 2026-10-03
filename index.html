@@ -153,7 +153,7 @@
       <div class="action-controls">
         <div class="action-main-row">
           <button id="btn-play-cards" class="balatro-btn btn-play" disabled>
-            <span id="play-icon-slot"></span> KARTLARI SÜR (<span id="selected-count">0</span>)
+            <span id="play-icon-slot"></span> KARTLARI SÜR
           </button>
           <button id="btn-call-liar" class="balatro-btn btn-liar" disabled>
             <span id="liar-icon-slot"></span> YALANCISIN!
@@ -162,25 +162,30 @@
 
         <!-- Gambit Mode Action Bar (hidden in Classic mode) -->
         <div id="gambit-action-bar" class="gambit-action-bar" style="display: none;">
-          <button id="btn-gambit-burn" class="gambit-action-btn gambit-burn" disabled title="Seçili kartı gizlice yok et (oyun başına 1)">
+          <button id="btn-gambit-burn" class="gambit-action-btn gambit-burn" disabled
+            title="Seçili kartı gizlice yok et (oyun başına 1)">
             <span id="gambit-burn-icon"></span>
             <span class="gambit-btn-label">YAK</span>
             <span class="gambit-btn-badge" id="gambit-burn-badge">1</span>
           </button>
-          <button id="btn-gambit-retract" class="gambit-action-btn gambit-retract" disabled title="Son attığın kartları geri çek (round başına 1)">
+          <button id="btn-gambit-retract" class="gambit-action-btn gambit-retract" disabled
+            title="Son attığın kartları geri çek (round başına 1)">
             <span id="gambit-retract-icon"></span>
             <span class="gambit-btn-label">GERİ</span>
             <span class="gambit-btn-badge" id="gambit-retract-badge">1</span>
           </button>
-          <button id="btn-gambit-koz-shield" class="gambit-action-btn gambit-shield" disabled title="Joker ile KALE: Rulet riskini yarıya düşür">
+          <button id="btn-gambit-koz-shield" class="gambit-action-btn gambit-shield" disabled
+            title="Joker ile KALE: Rulet riskini yarıya düşür">
             <span id="gambit-shield-icon"></span>
             <span class="gambit-btn-label">KALE</span>
           </button>
-          <button id="btn-gambit-koz-pressure" class="gambit-action-btn gambit-pressure" disabled title="Joker ile BASKILAMA: Rakibi 2 kart oynamaya zorla">
+          <button id="btn-gambit-koz-pressure" class="gambit-action-btn gambit-pressure" disabled
+            title="Joker ile BASKILAMA: Rakibi 2 kart oynamaya zorla">
             <span id="gambit-pressure-icon"></span>
             <span class="gambit-btn-label">BASKI</span>
           </button>
-          <div id="gambit-token-display" class="gambit-token-display" title="Safe Token: Ruletten kurtulunca kazanırsın">
+          <div id="gambit-token-display" class="gambit-token-display"
+            title="Safe Token: Ruletten kurtulunca kazanırsın">
             <span id="gambit-token-icon"></span>
             <span id="gambit-token-count" class="gambit-token-count">0</span>
           </div>
@@ -274,8 +279,11 @@
       <div id="lobby-connection-progress"
         style="display: none; background: rgba(10, 189, 227, 0.14); border: 1.5px solid var(--chip-blue); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; text-align: left;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <div class="spinner-inline" style="width: 18px; height: 18px; border: 2.5px solid var(--chip-blue); border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0;"></div>
-          <span id="lobby-connection-step-label" style="font-family: var(--font-retro); font-size: 0.82rem; color: #fff; font-weight: bold; line-height: 1.3;">
+          <div class="spinner-inline"
+            style="width: 18px; height: 18px; border: 2.5px solid var(--chip-blue); border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0;">
+          </div>
+          <span id="lobby-connection-step-label"
+            style="font-family: var(--font-retro); font-size: 0.82rem; color: #fff; font-weight: bold; line-height: 1.3;">
             Odaya bağlanılıyor...
           </span>
         </div>
@@ -285,7 +293,8 @@
       <div id="lobby-error-card"
         style="display: none; background: rgba(235, 47, 6, 0.16); border: 2px solid #ff4757; border-radius: 10px; padding: 12px; margin-bottom: 14px; text-align: left; box-shadow: 0 4px 18px rgba(235, 47, 6, 0.35);">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-          <span style="font-family: var(--font-retro); font-size: 0.85rem; color: #ff6b81; font-weight: bold; display: flex; align-items: center; gap: 6px;">
+          <span
+            style="font-family: var(--font-retro); font-size: 0.85rem; color: #ff6b81; font-weight: bold; display: flex; align-items: center; gap: 6px;">
             <span id="lobby-error-hazard-icon" style="display: inline-flex; align-items: center;"></span>
             <span>BAĞLANTI HATASI RAPORU</span>
           </span>
@@ -346,11 +355,13 @@
           style="background: rgba(0, 0, 0, 0.45); border: 1.5px solid #2f3640; border-radius: 8px; padding: 10px 12px; text-align: left; margin-top: 8px;">
           <div
             style="font-family: var(--font-retro); font-size: 0.78rem; color: var(--border-gold); margin-bottom: 8px; letter-spacing: 1px; display: flex; align-items: center; justify-content: space-between;">
-            <span style="display: flex; align-items: center; gap: 6px;"><span id="lobby-bullet-icon"></span>SİLAH KURŞUN SAYISI:</span>
+            <span style="display: flex; align-items: center; gap: 6px;"><span id="lobby-bullet-icon"></span>SİLAH KURŞUN
+              SAYISI:</span>
             <span id="label-lobby-bullets" style="color: #ff6b81; font-weight: bold;">1 / 6 KURŞUN (%16.7)</span>
           </div>
           <div id="lobby-bullets-selector" class="staging-bullets-buttons" style="display: flex; gap: 6px;">
-            <button type="button" class="balatro-btn btn-bullet-count active-bullet-btn lobby-bullet-btn" data-count="1">1</button>
+            <button type="button" class="balatro-btn btn-bullet-count active-bullet-btn lobby-bullet-btn"
+              data-count="1">1</button>
             <button type="button" class="balatro-btn btn-bullet-count lobby-bullet-btn" data-count="2">2</button>
             <button type="button" class="balatro-btn btn-bullet-count lobby-bullet-btn" data-count="3">3</button>
             <button type="button" class="balatro-btn btn-bullet-count lobby-bullet-btn" data-count="4">4</button>
@@ -510,11 +521,14 @@
       <!-- Staging Chamber Bullet Count Selector (1-6) -->
       <div id="staging-bullets-bar" class="staging-rules-bar" style="margin-top: 8px;">
         <div class="staging-rules-label" style="display: flex; align-items: center; justify-content: space-between;">
-          <span style="display: flex; align-items: center; gap: 6px;"><span id="staging-bullet-icon"></span>SİLAH KURŞUN SAYISI:</span>
+          <span style="display: flex; align-items: center; gap: 6px;"><span id="staging-bullet-icon"></span>SİLAH KURŞUN
+            SAYISI:</span>
           <span id="staging-bullets-label" style="color: #ff6b81; font-weight: 900;">1 / 6 KURŞUN (%16.7)</span>
         </div>
-        <div id="staging-bullets-selector" class="staging-bullets-buttons" style="display: flex; gap: 6px; width: 100%;">
-          <button type="button" class="balatro-btn btn-bullet-count active-bullet-btn staging-bullet-btn" data-count="1">1</button>
+        <div id="staging-bullets-selector" class="staging-bullets-buttons"
+          style="display: flex; gap: 6px; width: 100%;">
+          <button type="button" class="balatro-btn btn-bullet-count active-bullet-btn staging-bullet-btn"
+            data-count="1">1</button>
           <button type="button" class="balatro-btn btn-bullet-count staging-bullet-btn" data-count="2">2</button>
           <button type="button" class="balatro-btn btn-bullet-count staging-bullet-btn" data-count="3">3</button>
           <button type="button" class="balatro-btn btn-bullet-count staging-bullet-btn" data-count="4">4</button>
@@ -582,12 +596,24 @@
               <span id="cylinder-core-icon-slot" class="hud-svg-slot"></span>
             </div>
             <!-- 6 Chambers arranged radially -->
-            <div class="chamber-hole chamber-0" data-chamber="0"><div class="bullet-indicator"></div></div>
-            <div class="chamber-hole chamber-1" data-chamber="1"><div class="bullet-indicator"></div></div>
-            <div class="chamber-hole chamber-2" data-chamber="2"><div class="bullet-indicator"></div></div>
-            <div class="chamber-hole chamber-3" data-chamber="3"><div class="bullet-indicator"></div></div>
-            <div class="chamber-hole chamber-4" data-chamber="4"><div class="bullet-indicator"></div></div>
-            <div class="chamber-hole chamber-5" data-chamber="5"><div class="bullet-indicator"></div></div>
+            <div class="chamber-hole chamber-0" data-chamber="0">
+              <div class="bullet-indicator"></div>
+            </div>
+            <div class="chamber-hole chamber-1" data-chamber="1">
+              <div class="bullet-indicator"></div>
+            </div>
+            <div class="chamber-hole chamber-2" data-chamber="2">
+              <div class="bullet-indicator"></div>
+            </div>
+            <div class="chamber-hole chamber-3" data-chamber="3">
+              <div class="bullet-indicator"></div>
+            </div>
+            <div class="chamber-hole chamber-4" data-chamber="4">
+              <div class="bullet-indicator"></div>
+            </div>
+            <div class="chamber-hole chamber-5" data-chamber="5">
+              <div class="bullet-indicator"></div>
+            </div>
           </div>
 
           <div class="cylinder-hud-stats">
@@ -607,7 +633,8 @@
       </div>
 
       <!-- Gambit Safe Token Pull Button -->
-      <button id="btn-roulette-token" class="balatro-btn btn-gold" type="button" style="display: none; margin-bottom: 8px; width: 100%; max-width: 340px; align-self: center; font-size: 0.8rem; padding: 10px;">
+      <button id="btn-roulette-token" class="balatro-btn btn-gold" type="button"
+        style="display: none; margin-bottom: 8px; width: 100%; max-width: 340px; align-self: center; font-size: 0.8rem; padding: 10px;">
         <span id="roulette-token-icon"></span> SAFE TOKEN KULLAN (HAZNEYİ KAYDIR)
       </button>
 
@@ -746,34 +773,38 @@
         </div>
       </div>
     </div>
-  <!-- TOP-LEVEL MODAL: Detailed Error Dialog (Full Diagnostics on Screen) -->
-  <div id="modal-error-dialog" class="modal-overlay" style="display: none; z-index: 10000;">
-    <div class="modal-box" style="border-color: #ff4757; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.95), 0 0 25px rgba(255, 71, 87, 0.45); max-width: 520px; width: 92%;">
-      <div id="modal-error-hazard-icon" style="margin-bottom: 8px; color: #ff4757; display: flex; justify-content: center;"></div>
-      <div class="modal-title" style="color: #ff4757; text-shadow: 0 0 10px rgba(255, 71, 87, 0.6); font-size: 1.4rem;">
-        BAĞLANTI HATASI RAPORU
-      </div>
-      <div class="modal-desc" style="margin-bottom: 12px; color: #ffb8b8; font-size: 0.88rem;">
-        Masa ile WebRTC bağlantısı kurulamadı. Aşağıdaki hata raporunu inceleyebilirsiniz:
-      </div>
-      <div id="modal-error-details-text"
-        style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.82rem; color: #fff; background: #0c0204; border: 1.5px solid #ff4757; border-radius: 8px; padding: 12px; max-height: 240px; overflow-y: auto; text-align: left; white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text; margin-bottom: 16px; line-height: 1.45;">
-      </div>
-      <div style="display: flex; gap: 10px;">
-        <button id="btn-modal-copy-error" type="button" class="balatro-btn btn-gold"
-          style="flex: 1; padding: 10px; font-size: 0.85rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
-          <span id="copy-modal-error-icon" style="display: inline-flex; align-items: center;"></span>
-          <span>HATAYI KOPYALA</span>
-        </button>
-        <button id="btn-modal-close-error" type="button" class="balatro-btn btn-secondary" style="flex: 1; padding: 10px; font-size: 0.85rem;">
-          ✕ TAMAM / TEKRAR DENE
-        </button>
+    <!-- TOP-LEVEL MODAL: Detailed Error Dialog (Full Diagnostics on Screen) -->
+    <div id="modal-error-dialog" class="modal-overlay" style="display: none; z-index: 10000;">
+      <div class="modal-box"
+        style="border-color: #ff4757; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.95), 0 0 25px rgba(255, 71, 87, 0.45); max-width: 520px; width: 92%;">
+        <div id="modal-error-hazard-icon"
+          style="margin-bottom: 8px; color: #ff4757; display: flex; justify-content: center;"></div>
+        <div class="modal-title"
+          style="color: #ff4757; text-shadow: 0 0 10px rgba(255, 71, 87, 0.6); font-size: 1.4rem;">
+          BAĞLANTI HATASI RAPORU
+        </div>
+        <div class="modal-desc" style="margin-bottom: 12px; color: #ffb8b8; font-size: 0.88rem;">
+          Masa ile WebRTC bağlantısı kurulamadı. Aşağıdaki hata raporunu inceleyebilirsiniz:
+        </div>
+        <div id="modal-error-details-text"
+          style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.82rem; color: #fff; background: #0c0204; border: 1.5px solid #ff4757; border-radius: 8px; padding: 12px; max-height: 240px; overflow-y: auto; text-align: left; white-space: pre-wrap; word-break: break-word; user-select: text; -webkit-user-select: text; margin-bottom: 16px; line-height: 1.45;">
+        </div>
+        <div style="display: flex; gap: 10px;">
+          <button id="btn-modal-copy-error" type="button" class="balatro-btn btn-gold"
+            style="flex: 1; padding: 10px; font-size: 0.85rem; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+            <span id="copy-modal-error-icon" style="display: inline-flex; align-items: center;"></span>
+            <span>HATAYI KOPYALA</span>
+          </button>
+          <button id="btn-modal-close-error" type="button" class="balatro-btn btn-secondary"
+            style="flex: 1; padding: 10px; font-size: 0.85rem;">
+            ✕ TAMAM / TEKRAR DENE
+          </button>
+        </div>
       </div>
     </div>
-  </div>
 
-  <!-- Main Application Script -->
-  <script type="module" src="./src/main.js"></script>
+    <!-- Main Application Script -->
+    <script type="module" src="./src/main.js"></script>
 </body>
 
 </html>

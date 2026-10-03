@@ -44,6 +44,7 @@ export class GameEngine {
       burnUsed: [],       // per-player boolean: true if burn action used this game
       retractUsed: [],    // per-player boolean: true if retract used this round
       safeTokens: [],     // per-player count (0-2)
+      tokenEarnCount: [], // per-player total times a safe token was earned (max 2 lifetime)
       shieldActive: false,// if a SHIELD koz is active for this roulette pull
       pressureTarget: -1, // seat index forced to play 2 cards next turn (-1 = none)
       bidPhase: null,     // { bids: [{seat, rank}], currentBidderIndex, isComplete }
@@ -75,6 +76,7 @@ export class GameEngine {
       this.gambit.burnUsed = this.players.map(() => false);
       this.gambit.retractUsed = this.players.map(() => false);
       this.gambit.safeTokens = this.players.map(() => 0);
+      this.gambit.tokenEarnCount = this.players.map(() => 0);
       this.gambit.shieldActive = false;
       this.gambit.pressureTarget = -1;
       this.gambit.bidPhase = null;
@@ -98,12 +100,25 @@ export class GameEngine {
 
   // Get current odds of bullet firing (e.g., "1/6", "2/5", "3/4")
   getChamberOdds() {
+    // If this is a remote client with host-provided odds, use those directly
+    // (client doesn't receive chamberSlot/bulletSlots for security)
+    if (this._remoteChamberOdds !== undefined) {
+      return this._remoteChamberOdds;
+    }
+
     const remainingChambers = Math.max(1, this.chamberTotal - this.shotsFired);
+    // Count bullets only in unplayed chamber slots (from chamberSlot onwards)
     let remainingBullets = 0;
-    for (let slot = this.chamberSlot; slot < this.chamberTotal; slot++) {
-      if (this.bulletSlots && this.bulletSlots.includes(slot)) {
-        remainingBullets++;
+    if (this.bulletSlots && this.bulletSlots.length > 0) {
+      for (const slot of this.bulletSlots) {
+        if (slot >= this.chamberSlot) {
+          remainingBullets++;
+        }
       }
+    }
+    // Fallback: if no bullet tracking data (e.g. remote client), use bulletCount
+    if (remainingBullets === 0 && this.shotsFired === 0) {
+      remainingBullets = Math.max(1, Number(this.bulletCount) || 1);
     }
     return `${remainingBullets}/${remainingChambers}`;
   }
@@ -607,10 +622,13 @@ export class GameEngine {
       }
 
       if (this.gameMode === GAME_MODES.GAMBIT) {
-        // Gambit: survivor earns a Safe Token (max 2)
+        // Gambit: survivor earns a Safe Token (max 2 held, max 2 earned total per game)
         const shooterIdx = this.pendingShooterIndex;
-        if (this.gambit.safeTokens[shooterIdx] < 2) {
+        const totalEarned = (this.gambit.tokenEarnCount && this.gambit.tokenEarnCount[shooterIdx]) || 0;
+        if (this.gambit.safeTokens[shooterIdx] < 2 && totalEarned < 2) {
           this.gambit.safeTokens[shooterIdx]++;
+          if (!this.gambit.tokenEarnCount) this.gambit.tokenEarnCount = this.players.map(() => 0);
+          this.gambit.tokenEarnCount[shooterIdx]++;
           result.tokenEarned = true;
           result.totalTokens = this.gambit.safeTokens[shooterIdx];
         }
@@ -662,6 +680,7 @@ export class GameEngine {
       burnUsed: [...this.gambit.burnUsed],
       retractUsed: [...this.gambit.retractUsed],
       safeTokens: [...this.gambit.safeTokens],
+      tokenEarnCount: this.gambit.tokenEarnCount ? [...this.gambit.tokenEarnCount] : [],
       shieldActive: this.gambit.shieldActive,
       pressureTarget: this.gambit.pressureTarget,
       bidPhase: this.gambit.bidPhase ? { ...this.gambit.bidPhase } : null,
