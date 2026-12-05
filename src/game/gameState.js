@@ -159,13 +159,14 @@ export class GameEngine {
   // Create full deck and distribute to alive players
   dealHands() {
     let deck = [];
-    const jokerCount = this.gameMode === GAME_MODES.GAMBIT ? 4 : 2;
-    const cardsPerPlayer = this.gameMode === GAME_MODES.GAMBIT ? 6 : 5;
+    const isGambit = this.gameMode === GAME_MODES.GAMBIT;
+    const perRank = isGambit ? 7 : 6; // 20 cards in Classic (6x3+2), 25 cards in Gambit (7x3+4) so 4 players each get 6 cards
+    const jokerCount = isGambit ? 4 : 2;
+    const cardsPerPlayer = isGambit ? 6 : 5;
 
-    // 6 Aces, 6 Kings, 6 Queens
-    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.ACE, suit: SUITS[i % 4], isJoker: false, id: `r${this.roundNumber}_A_${i}` });
-    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.KING, suit: SUITS[i % 4], isJoker: false, id: `r${this.roundNumber}_K_${i}` });
-    for (let i = 0; i < 6; i++) deck.push({ rank: RANKS.QUEEN, suit: SUITS[i % 4], isJoker: false, id: `r${this.roundNumber}_Q_${i}` });
+    for (let i = 0; i < perRank; i++) deck.push({ rank: RANKS.ACE, suit: SUITS[i % 4], isJoker: false, id: `r${this.roundNumber}_A_${i}` });
+    for (let i = 0; i < perRank; i++) deck.push({ rank: RANKS.KING, suit: SUITS[i % 4], isJoker: false, id: `r${this.roundNumber}_K_${i}` });
+    for (let i = 0; i < perRank; i++) deck.push({ rank: RANKS.QUEEN, suit: SUITS[i % 4], isJoker: false, id: `r${this.roundNumber}_Q_${i}` });
 
     // Jokers (2 in Classic, 4 in Gambit)
     for (let j = 1; j <= jokerCount; j++) {

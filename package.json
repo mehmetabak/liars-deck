@@ -1,12 +1,15 @@
 {
   "name": "liars-deck-balatro",
+  "description": "Browser-based 3D bluffing and Russian roulette card game with serverless WebRTC multiplayer.",
+  "license": "MIT",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "three": "^0.174.0",

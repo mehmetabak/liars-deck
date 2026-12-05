@@ -1,5 +1,31 @@
+# Dependencies & build output
 node_modules/
 dist/
-.DS_Store
+dist-ssr/
+
+# Environment variables
+.env
+.env.*
+!.env.example
 *.local
-.vercel
+
+# Deploy & platform caches
+.vercel/
+.netlify/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
