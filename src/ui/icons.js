@@ -2,6 +2,25 @@
 // Replaces low-quality system emojis with razor-sharp responsive vector icons
 
 export const ICONS = {
+  // Brand Mark: Playing Card + 6-Chamber Cylinder
+  LOGO: `
+    <svg width="26" height="26" viewBox="0 0 128 128" fill="none" style="display:block;">
+      <g transform="rotate(-11 56 76)">
+        <rect x="23" y="16" width="74" height="102" rx="10" fill="#161d24" stroke="#6e5a28" stroke-width="4" />
+      </g>
+      <rect x="31" y="13" width="74" height="102" rx="10" fill="#11161c" stroke="#e6b93c" stroke-width="4.5" />
+      <circle cx="68" cy="64" r="24" fill="#1a222a" stroke="#e6b93c" stroke-width="3.5" />
+      <circle cx="68" cy="64" r="4" fill="#e6b93c" />
+      <circle cx="68" cy="49.5" r="5.5" fill="#e63946" />
+      <circle cx="68" cy="49.5" r="2" fill="#f5c451" />
+      <circle cx="80.56" cy="56.75" r="5" fill="#0b0f13" stroke="#526170" stroke-width="2" />
+      <circle cx="80.56" cy="71.25" r="5" fill="#0b0f13" stroke="#526170" stroke-width="2" />
+      <circle cx="68" cy="78.5" r="5" fill="#0b0f13" stroke="#526170" stroke-width="2" />
+      <circle cx="55.44" cy="71.25" r="5" fill="#0b0f13" stroke="#526170" stroke-width="2" />
+      <circle cx="55.44" cy="56.75" r="5" fill="#0b0f13" stroke="#526170" stroke-width="2" />
+    </svg>
+  `,
+
   // Balatro Jester / Cards
   CARDS: `
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

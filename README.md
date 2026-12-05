@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="./public/logo.svg" alt="Liar's Deck" width="72" />
+</p>
+
 # Liar's Deck
 
 A browser-based 3D bluffing and Russian roulette card game built with Three.js, Vite, and serverless WebRTC multiplayer (PeerJS). Supports 1 to 4 players across desktop, iPad, and mobile browsers, filling open seats with bots.
@@ -59,6 +63,8 @@ Because the app is purely static, `dist/` can be deployed directly to Vercel, Ne
 ## Project Structure
 
 ```text
+public/
+  logo.svg                App icon and favicon
 src/
   main.js                 App controller, lobby/staging flow, DOM bindings
   game/
@@ -84,6 +90,7 @@ tests/
   botAI.test.mjs          Bot turn decisions
   p2pNetwork.test.mjs     Room code parsing, ICE config, seat sync, reconnects
   i18nAndAuth.test.mjs    TR/EN key parity and env-less access gate behavior
+  htmlIntegrity.test.mjs  DOM ID uniqueness, tag balance, and modal hierarchy
 ```
 
 ## License

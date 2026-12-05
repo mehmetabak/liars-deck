@@ -275,7 +275,7 @@ class AppController {
   }
 
   setupIcons() {
-    if (this.dom.brandIconSlot) this.dom.brandIconSlot.innerHTML = ICONS.CARDS;
+    if (this.dom.brandIconSlot) this.dom.brandIconSlot.innerHTML = ICONS.LOGO;
     if (this.dom.audioIconSlot) this.dom.audioIconSlot.innerHTML = soundEngine.enabled ? ICONS.VOLUME : ICONS.MUTE;
     if (this.dom.settingsIconSlot) this.dom.settingsIconSlot.innerHTML = ICONS.GEAR;
     if (this.dom.fullscreenIconSlot) this.dom.fullscreenIconSlot.innerHTML = ICONS.FULLSCREEN;

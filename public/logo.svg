@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <!-- Back card (tilted slightly to form a deck) -->
+  <g transform="rotate(-11 56 76)">
+    <rect x="23" y="16" width="74" height="102" rx="10" fill="#161d24" stroke="#6e5a28" stroke-width="3" />
+    <rect x="29" y="22" width="62" height="90" rx="6" stroke="#2c3742" stroke-width="1.5" />
+  </g>
+
+  <!-- Front card -->
+  <rect x="31" y="13" width="74" height="102" rx="10" fill="#11161c" stroke="#e6b93c" stroke-width="3.5" />
+  <rect x="37" y="19" width="62" height="90" rx="6" stroke="#e6b93c" stroke-opacity="0.24" stroke-width="1.25" />
+
+  <!-- Corner diamond pips -->
+  <path d="M43.5 22.5 L47.5 27.5 L43.5 32.5 L39.5 27.5 Z" fill="#e6b93c" />
+  <path d="M92.5 95.5 L96.5 100.5 L92.5 105.5 L88.5 100.5 Z" fill="#e6b93c" />
+
+  <!-- 6-chamber revolver cylinder -->
+  <circle cx="68" cy="64" r="24" fill="#1a222a" stroke="#e6b93c" stroke-width="3" />
+  <circle cx="68" cy="64" r="4" fill="#e6b93c" />
+
+  <!-- 12 o'clock: live round -->
+  <circle cx="68" cy="49.5" r="5" fill="#e63946" />
+  <circle cx="68" cy="49.5" r="1.9" fill="#f5c451" />
+
+  <!-- Remaining 5 empty chambers -->
+  <circle cx="80.56" cy="56.75" r="4.8" fill="#0b0f13" stroke="#526170" stroke-width="1.5" />
+  <circle cx="80.56" cy="71.25" r="4.8" fill="#0b0f13" stroke="#526170" stroke-width="1.5" />
+  <circle cx="68" cy="78.5" r="4.8" fill="#0b0f13" stroke="#526170" stroke-width="1.5" />
+  <circle cx="55.44" cy="71.25" r="4.8" fill="#0b0f13" stroke="#526170" stroke-width="1.5" />
+  <circle cx="55.44" cy="56.75" r="4.8" fill="#0b0f13" stroke="#526170" stroke-width="1.5" />
+</svg>
